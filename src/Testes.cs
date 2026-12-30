@@ -338,6 +338,62 @@ namespace Motor2D
             }
             Registra("13-previa", c13, c13 ? d13 : "render da previa saiu " + rPrev.Item1);
 
+            // --- C14: o zoom da camera vale tambem para o personagem (posicao e escala)
+            {
+                string pz = Path.Combine(varDir, "proj-zoom");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "folhas"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoZ = new Bitmap(2160, 3840); fundoZ.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoZ));
+                var poseZ = new Bitmap(200, 400); poseZ.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "folhas", "teste.png"), Png.Encode(poseZ));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseZ));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } }\n  ]\n}");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Zoom\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 2\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n## Cena 1\n\n- exposicao: twos\n- duracao: 2q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 270 480 escala 100 rotacao 0 espelho nao corte\n");
+                var epZ = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool zOk = epZ.Erros.Count == 0;
+                int zw1 = 0, zn1 = 0, zw2 = 0, zn2 = 0;
+                if (zOk)
+                {
+                    int za1, zb1, zx1, zy1, za2, zb2, zx2, zy2;
+                    BBox(Compositor.RenderCena(epZ, 0, 0, 576, 1024), 192, 0, 0, out za1, out zb1, out zx1, out zy1, out zn1);
+                    zw1 = zx1 - za1 + 1;
+                    epZ.Cenas[0].CamZoom = 2000;
+                    BBox(Compositor.RenderCena(epZ, 0, 0, 576, 1024), 192, 0, 0, out za2, out zb2, out zx2, out zy2, out zn2);
+                    zw2 = zx2 - za2 + 1;
+                }
+                bool zoomOk = zOk && zw1 > 0 && zw2 >= zw1 * 1.8 && zw2 <= zw1 * 2.2 && zn2 >= zn1 * 3;
+                Registra("14-zoom-personagem", zoomOk, "largura do personagem: zoom 1000 = " + zw1 + "px, zoom 2000 = " + zw2 + "px (esperado ~2x); pixels vermelhos " + zn1 + " -> " + zn2);
+            }
+
+            // --- C15: conferencia recusa canal sem chave no quadro 0
+            {
+                string mdTxt = File.ReadAllText(md);
+                Func<string, string, Tuple<int, string>> confVariante = (trecho, rotulo) =>
+                {
+                    int i = mdTxt.IndexOf(trecho);
+                    string v = mdTxt.Remove(i, trecho.Length);
+                    string p = Path.Combine(proj, "episodio-var-" + rotulo + ".md");
+                    File.WriteAllText(p, v);
+                    var r = RodarExe("conferir \"" + p + "\"");
+                    File.Delete(p);
+                    return r;
+                };
+                var rSE = confVariante(" escala 100", "sesc");
+                var rSR = confVariante(" rotacao 0", "srot");
+                bool c15 = rSE.Item1 == 2 && rSE.Item2.Contains("sem escala no quadro 0") && rSR.Item1 == 2 && rSR.Item2.Contains("sem rotacao no quadro 0");
+                Registra("15-conferencia-canal", c15, "sem escala no quadro 0 -> conferir " + rSE.Item1 + " (\"sem escala no quadro 0\": " + rSE.Item2.Contains("sem escala no quadro 0") + "); sem rotacao no quadro 0 -> conferir " + rSR.Item1 + " (\"sem rotacao no quadro 0\": " + rSR.Item2.Contains("sem rotacao no quadro 0") + ")");
+            }
+
+            // --- C16: localizador do ffmpeg encontra o executavel
+            {
+                string ff = Ferramentas.Achar("ffmpeg");
+                Registra("16-ffmpeg", ff != null, "Achar(\"ffmpeg\") = " + (ff ?? "null") + "; PATH separado por Path.PathSeparator e nomes com e sem .exe (Linux/macOS/Windows)");
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }

@@ -617,6 +617,23 @@ namespace Motor2D
             {
                 if (!ep.Elenco.Contains(tr.Personagem)) ep.Erros.Add("cena " + cena.Numero + ": trilha de pessoa fora do elenco: " + tr.Personagem);
                 if (tr.Chaves.Count == 0 || tr.Chaves[0].Quadro != 0) ep.Erros.Add("cena " + cena.Numero + ": trilha sem chave no quadro 0 (" + tr.Personagem + ")");
+                else
+                {
+                    // todo canal precisa nascer no quadro 0, senao o avaliador quebra no render
+                    bool tPose = false, tPos = false, tEsc = false, tRot = false;
+                    foreach (var ch in tr.Chaves)
+                    {
+                        if (ch.Quadro != 0) break;
+                        if (ch.Pose != null) tPose = true;
+                        if (ch.TemPos) tPos = true;
+                        if (ch.TemEscala) tEsc = true;
+                        if (ch.TemRotacao) tRot = true;
+                    }
+                    if (!tPose) ep.Erros.Add("cena " + cena.Numero + ": trilha sem pose no quadro 0 (" + tr.Personagem + ")");
+                    if (!tPos) ep.Erros.Add("cena " + cena.Numero + ": trilha sem posicao no quadro 0 (" + tr.Personagem + ")");
+                    if (!tEsc) ep.Erros.Add("cena " + cena.Numero + ": trilha sem escala no quadro 0 (" + tr.Personagem + ")");
+                    if (!tRot) ep.Erros.Add("cena " + cena.Numero + ": trilha sem rotacao no quadro 0 (" + tr.Personagem + ")");
+                }
                 int a2 = -1;
                 foreach (var ch in tr.Chaves)
                 {
@@ -810,7 +827,11 @@ namespace Motor2D
                 if (!ep.Poses.TryGetValue(poseNome, out info) || info.Img == null) continue;
                 int x, y, esc, rot; bool esp;
                 Avaliador.TransformEm(tr, f, twos, out x, out y, out esc, out rot, out esp);
-                DesenhaPersonagem(ep, bmp, info, x - camX, y - camY, esc, rot, esp, outW, outH);
+                // a camera vale para o personagem como vale para as camadas (plano de parallax 100):
+                // posicao e escala passam pelo mesmo zoom k da janela lida
+                int wx = (int)Math.Round((x - camX) * 120.0 / k), wy = (int)Math.Round((y - camY) * 120.0 / k);
+                double escZ = esc * 120.0 / k;
+                DesenhaPersonagem(ep, bmp, info, wx, wy, escZ, rot, esp, outW, outH);
             }
             foreach (var cam in cena.Camadas) if (cam.Nome == "frente") DesenhaCamada(ep, bmp, cam, camX, camY, k, outW, outH);
             return bmp;
@@ -837,7 +858,7 @@ namespace Motor2D
                 }
             }
         }
-        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, int esc, int rot, bool esp, int outW, int outH)
+        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, double esc, int rot, bool esp, int outW, int outH)
         {
             var src = info.Img;
             int pvx = info.PivoX, pvy = info.PivoY;
@@ -859,7 +880,7 @@ namespace Motor2D
             int mY0 = (int)Math.Floor(spy + minY) - 1, mY1 = (int)Math.Ceiling(spy + maxY) + 1;
             int u0 = Math.Max(0, mX0 * outW / ep.QuadroW - 1), u1 = Math.Min(outW - 1, mX1 * outW / ep.QuadroW + 1);
             int v0 = Math.Max(0, mY0 * outH / ep.QuadroH - 1), v1 = Math.Min(outH - 1, mY1 * outH / ep.QuadroH + 1);
-            bool identidade = esc == 100 && rot == 0 && !esp;
+            bool identidade = esc == 100.0 && rot == 0 && !esp;
             for (int v = v0; v <= v1; v++)
             {
                 int my = v * ep.QuadroH / outH;
@@ -999,22 +1020,30 @@ namespace Motor2D
     {
         public static string Achar(string nome)
         {
+            // PATH se separa pelo separador da plataforma (: no Linux/macOS, ; no Windows)
+            // e o executavel pode ou nao ter extensao .exe
             string path = Environment.GetEnvironmentVariable("PATH") ?? "";
-            foreach (string dir in path.Split(';'))
+            foreach (string dir in path.Split(Path.PathSeparator))
             {
                 if (dir.Length == 0) continue;
-                string cand = Path.Combine(dir.Trim(), nome + ".exe");
+                string d = dir.Trim().Trim('"');
+                string cand = Path.Combine(d, nome);
+                if (File.Exists(cand)) return cand;
+                cand = Path.Combine(d, nome + ".exe");
                 if (File.Exists(cand)) return cand;
             }
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string baseDir = Path.Combine(local, "Microsoft", "WinGet", "Packages");
-            if (Directory.Exists(baseDir))
-                foreach (string d in Directory.GetDirectories(baseDir, "Gyan.FFmpeg_*"))
-                    foreach (string sub in Directory.GetDirectories(d))
-                    {
-                        string cand = Path.Combine(sub, "bin", nome + ".exe");
-                        if (File.Exists(cand)) return cand;
-                    }
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string baseDir = Path.Combine(local, "Microsoft", "WinGet", "Packages");
+                if (Directory.Exists(baseDir))
+                    foreach (string d in Directory.GetDirectories(baseDir, "Gyan.FFmpeg_*"))
+                        foreach (string sub in Directory.GetDirectories(d))
+                        {
+                            string cand = Path.Combine(sub, "bin", nome + ".exe");
+                            if (File.Exists(cand)) return cand;
+                        }
+            }
             return null;
         }
         public static int Rodar(string exe, string args, out string saida)

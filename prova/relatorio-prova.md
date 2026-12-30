@@ -25,3 +25,27 @@ RESULTADO: prova verde, todos os criterios passaram.
 - Bugs corrigidos no caminho: apphost precisava de DOTNET_ROOT apontando pro SDK portatil; ffmpeg nao deduz formato de nome `.partial`, resolvido com `-f mp4` explicito.
 - Execucao no PC dele: o terminal do VS Code embaralha texto sintetico colado/digitado; a via que funcionou foi keybinding temporario de sendSequence no F9 (arquivo removido ao fim, VS Code de volta ao estado original).
 - PARADO aqui, como ordenado: nada de editor/janela/proxima etapa sem nova aprovacao do Fernando.
+
+---
+
+## Correções pós-prova (2026-12-30, apontadas pelo Fernando)
+
+Três defeitos encontrados na leitura do código e corrigidos, cada um com
+critério novo na bateria (17 critérios, todos verdes):
+
+- **Zoom só afetava o cenário.** O personagem era desenhado com o pan,
+  mas sem o fator de zoom da janela. Agora posição e escala do personagem
+  passam pelo mesmo `k = 120000 / zoom` das camadas (plano de parallax
+  100). Critério 14: largura do personagem 107 px no zoom 1000 → 214 px
+  no zoom 2000 (2× exato); pixels da pose 22.791 → 91.378.
+- **Conferência aprovava canal sem chave inicial.** Uma trilha com chave
+  no quadro 0 mas sem escala (ou rotação, posição, pose) passava no
+  conferir e quebrava no render com "canal sem chave inicial". A
+  conferência agora exige os quatro canais nascendo no quadro 0, com
+  erro nomeado por canal. Critério 15: variantes sem escala e sem
+  rotação no quadro 0 são recusadas (código 2) com a mensagem certa.
+- **ffmpeg não era achado no Linux/macOS.** O localizador separava o
+  PATH por `;` e procurava só `nome.exe`. Agora separa por
+  `Path.PathSeparator` e tenta o nome puro e com `.exe`; a busca no
+  WinGet fica guardada para Windows. Critério 16: o executável segue
+  encontrado no Windows e a lógica é a da plataforma.
