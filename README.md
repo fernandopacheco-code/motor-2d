@@ -52,6 +52,51 @@ Recursos de câmera e movimento:
   mas a conferência avisa (faixa, relógio e tatuagem trocam de lado);
   prop pode espelhar
 
+Macros de atuação (expandem para marcos primitivos antes da
+conferência; o conferir e o render só veem marcos comuns):
+
+- **caminhar**: `- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses jesus:passo-a jesus:passo-b`
+  — troca de pose nas fronteiras do passo, bob vertical de 1,2% da
+  altura renderizada, inclinação alternada de ±1° no pivô, avanço com
+  pé plantado nas fronteiras e últimos passos mais curtos ao parar.
+  Opções: `bob N` (permil da altura, 0–40) e `inclinacao N` (0–3°)
+- **respirar**: `- 0q..144q respirar` — escala-y oscilando 0,5% em
+  ciclo de 64 quadros, ancorada no pivô. Opções: `ciclo Nq` e
+  `amplitude N` (permil, 1–20)
+- **macros compõem por cima dos keyframes, nunca sobrescrevem**:
+  posição e rotação somam, escala multiplica. Caminhar em perspectiva
+  com keyframes de escala encolhendo compõe; respirar sobre uma
+  inclinação de reação soma os dois
+- `Motor2D expandir episodio.md` imprime o roteiro com as macros já
+  expandidas, para auditar o que a macro gerou. O editor expande as
+  macros ao salvar (ele trabalha sobre marcos primitivos)
+
+Travas de pipeline (avisos, nunca erros; a ordem do roteiro é soberana,
+sem z-sort automático):
+
+- **medidor de movimento no `conferir`**: slideshow (elenco parado
+  mais de 72 quadros), salto/teleporte, deslize sem troca de pose,
+  moonwalk (sidecar ganha `olhar: esquerda|direita|frente`, com zona
+  morta de 20 px), escala × profundidade (mesma `postura` no sidecar:
+  `em-pe|sentado|ajoelhado|busto`, pés em plano próximo, alturas
+  renderizadas fora da faixa sã), z-index × profundidade dos pés e
+  corte pelo quadro
+- **`validar-poses`**: recorte encostado na folha, buracos de alfa
+  dentro da figura, linha reta artificial de alfa (serrado na
+  cintura, parede de fragmento vizinho) e altura/área fora da faixa
+  das poses irmãs da mesma postura — pose ajoelhada não é comparada
+  com pose em pé
+- **`limpar-recortes --saida <pasta>`**: remove fundo preso em ilhas
+  fechadas (triângulo entre as pernas) numa cópia, com relatório de
+  pixels removidos e folha de contato antes × depois sobre magenta.
+  Nunca sobrescreve o projeto
+- **`recalcular-pivos --saida <pasta>`**: estima o ponto médio entre
+  os pés pelas linhas inferiores do alfa e escreve sidecars novos
+  numa cópia, com relatório de quanto cada pivô moveu
+- **cache do take (JA_PRONTO) versionado**: a chave inclui a versão
+  do motor, o roteiro e o conteúdo dos PNGs e sidecars referenciados;
+  alterar 1 pixel ou um campo do sidecar força re-render
+
 Regras duras do motor:
 
 - exposição em *twos* por padrão (cada desenho dura 2 quadros)
@@ -72,17 +117,22 @@ Regras duras do motor:
 ## Estrutura
 
 - `src/` — o motor e a ferramenta de linha de comando
-  (`conferir`, `render`, `gerar-fixture`, `testar`)
+  (`conferir`, `expandir`, `validar-poses`, `limpar-recortes`,
+  `recalcular-pivos`, `render`, `gerar-fixture`, `testar`)
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 26 registros medidos,
+- `prova/` — o relatório da prova de aceitação: 34 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
   a pose segurando, o prop de cabeça pra baixo em volta do pivô, a
-  escala-y sozinha com o pé ancorado e o corte seco com os pés
-  cravados no mesmo pixel
+  escala-y sozinha com o pé ancorado, o corte seco com os pés
+  cravados no mesmo pixel, a macro caminhar andando com bob medido, a
+  composição macro × keyframes, cada aviso disparando no fixture ruim
+  e calando no limpo, o validador pegando fragmento sintético e
+  poupando o ajoelhado, a limpeza removendo ilha sintética sem comer
+  borda creme e o cache invalidando com 1 pixel alterado
 - `exemplos/` — roteiros de cenas reais produzidas com o motor
 
 As pinturas (poses e cenários) não ficam neste repositório; só o código
@@ -92,6 +142,10 @@ e os roteiros.
 
 ```
 Motor2D conferir episodio.md
+Motor2D expandir episodio.md
+Motor2D validar-poses projeto
+Motor2D limpar-recortes projeto --saida limpeza-prova
+Motor2D recalcular-pivos projeto --saida pivos-prova
 Motor2D render episodio.md --saida saida --largura 1080 --altura 1920 --crf 18
 ```
 

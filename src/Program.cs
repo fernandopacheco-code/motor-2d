@@ -129,9 +129,21 @@ namespace Motor2D
     // ============================== PROGRAMA ==============================
     static class Program
     {
+        // aceita a pasta do projeto ou o caminho do episodio.md
+        static string ResolverMd(string arg)
+        {
+            if (Directory.Exists(arg)) return Path.Combine(arg, "episodio.md");
+            return arg;
+        }
+        static string OpcaoSaida(string[] args)
+        {
+            for (int i = 2; i + 1 < args.Length; i++)
+                if (args[i] == "--saida") return args[i + 1];
+            return null;
+        }
         static int Main(string[] args)
         {
-            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|render|testar ..."); return 1; }
+            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|expandir|validar-poses|limpar-recortes|recalcular-pivos|render|testar ..."); return 1; }
             try
             {
                 switch (args[0])
@@ -139,15 +151,41 @@ namespace Motor2D
                     case "gerar-fixture": return Fixture.Gerar(args[1]);
                     case "conferir":
                         {
-                            var ep = Carregador.Carregar(args[1]);
+                            var ep = Carregador.Carregar(ResolverMd(args[1]));
                             foreach (string a in ep.Avisos) Console.WriteLine(a);
                             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
                             Console.WriteLine(ep.Erros.Count == 0 ? "CONFERENCIA_OK" : "CONFERENCIA_FALHOU");
                             return ep.Erros.Count == 0 ? 0 : 2;
                         }
+                    case "expandir":
+                        {
+                            // imprime o roteiro com macros expandidas em marcos primitivos
+                            string md = ResolverMd(args[1]);
+                            var ep = Carregador.Carregar(md);
+                            foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
+                            if (ep.Erros.Count > 0) return 2;
+                            string titulo = null;
+                            foreach (string linha in File.ReadAllLines(md))
+                                if (linha.TrimStart().StartsWith("# ")) { titulo = linha.Trim(); break; }
+                            Console.Write(EscritorCanonico.Escrever(ep, titulo));
+                            return 0;
+                        }
+                    case "validar-poses": return Validador.Executar(ResolverMd(args[1]));
+                    case "limpar-recortes":
+                        {
+                            string saida = OpcaoSaida(args);
+                            if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio (pasta paralela; o projeto nao e sobrescrito)"); return 1; }
+                            return Limpeza.Executar(ResolverMd(args[1]), saida);
+                        }
+                    case "recalcular-pivos":
+                        {
+                            string saida = OpcaoSaida(args);
+                            if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio (sidecars novos vao pra pasta paralela)"); return 1; }
+                            return Pivos.Executar(ResolverMd(args[1]), saida);
+                        }
                     case "render":
                         {
-                            string md = args[1], saida = null;
+                            string md = ResolverMd(args[1]), saida = null;
                             int largura = 1080, altura = 1920, atraso = 0, crf = 18;
                             bool retomar = false;
                             for (int i = 2; i < args.Length; i++)

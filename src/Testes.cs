@@ -649,6 +649,283 @@ namespace Motor2D
                 Registra("24-corte-pes-cravados", ok24, "corte seco pose A->B no quadro 24 (pivos 70 e 130, centro da caixa 100): corpo x " + ax0 + ".." + ax1 + " -> " + bx0 + ".." + bx1 + "; base dos pes y=" + ay1 + " -> y=" + by1 + "; pixel dos pes (" + peAx + "," + ay1 + ") -> (" + peBx + "," + by1 + "); cajado verde x " + gAx0 + ".." + gAx1 + " -> " + gBx0 + ".." + gBx1 + " (trocou de lado, pes nao)");
             }
 
+            // --- C25: macro caminhar expande, alterna pose, bob medido, chega no destino
+            {
+                string pz = Path.Combine(varDir, "proj-macro-caminhar");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "folhas"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoC = new Bitmap(1080, 1920); fundoC.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                var poseA = new Bitmap(200, 400); poseA.Fill(192, 0, 0, 255);
+                var poseB = new Bitmap(200, 400); poseB.Fill(0, 0, 192, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "folhas", "teste.png"), Png.Encode(poseA));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseA));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "b.png"), Png.Encode(poseB));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
+                    "    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"olhar\": \"direita\" },\n" +
+                    "    { \"nome\": \"teste:b\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"olhar\": \"direita\" }\n  ]\n}");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Macro\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 50\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 50q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n");
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool okConf = epC.Erros.Count == 0;
+                int xIni = -1, xFim = -1, yMin = int.MaxValue, rotMin = 99, rotMax = -99;
+                var posesVistas = new List<string>();
+                if (okConf)
+                {
+                    var tr = epC.Cenas[0].Trilhas[0];
+                    for (int f = 0; f <= 48; f += 2)
+                    {
+                        int x, y, escX, escY, rot; bool esp;
+                        Avaliador.TransformEm(tr, f, true, out x, out y, out escX, out escY, out rot, out esp);
+                        if (f == 0) xIni = x;
+                        if (f == 48) xFim = x;
+                        yMin = Math.Min(yMin, y);
+                        rotMin = Math.Min(rotMin, rot); rotMax = Math.Max(rotMax, rot);
+                        string pose = Avaliador.PoseEm(tr, f);
+                        if (posesVistas.Count == 0 || posesVistas[posesVistas.Count - 1] != pose) posesVistas.Add(pose);
+                    }
+                }
+                int bobMedido = 1500 - yMin;
+                bool ok25 = okConf && xIni == 120 && xFim == 540 && bobMedido >= 3 && bobMedido <= 6
+                    && posesVistas.Count == 4 && rotMin <= -1 && rotMax >= 1;
+                Registra("25-macro-caminhar", ok25, "caminhar 0q..48q de 120 ate 540, 4 passos, poses a/b: x " + xIni + " -> " + xFim + "; bob medido " + bobMedido + "px (1,2% de 400px = 4,8); trocas de pose " + posesVistas.Count + " (" + string.Join(",", posesVistas) + "); inclinacao " + rotMin + ".." + rotMax + " graus; conferencia " + (okConf ? "ok" : "FALHOU: " + string.Join(";", epC.Erros)));
+            }
+
+            // --- C26: macros compoem por cima dos keyframes (nunca sobrescrevem)
+            {
+                string pz = Path.Combine(varDir, "proj-macro-compoe");
+                // reusa as poses do C25 copiando a estrutura
+                CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Compoe\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 130\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 50q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q escala 100 rotacao 5 espelho nao corte\n- 48q escala 60\n- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n\n" +
+                    "## Cena 2\n\n- exposicao: twos\n- duracao: 80q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 7 espelho nao corte\n- 0q..64q respirar\n");
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool okConf = epC.Erros.Count == 0;
+                int escYFim = -1, rotMin = 99, rotMax = -99, xFim = -1;
+                int escYMinResp = int.MaxValue, escYMaxResp = -1, rotResp = -1;
+                if (okConf)
+                {
+                    var tr1 = epC.Cenas[0].Trilhas[0];
+                    for (int f = 0; f <= 48; f += 2)
+                    {
+                        int x, y, escX, escY, rot; bool esp;
+                        Avaliador.TransformEm(tr1, f, true, out x, out y, out escX, out escY, out rot, out esp);
+                        if (f == 48) { escYFim = escY; xFim = x; }
+                        rotMin = Math.Min(rotMin, rot); rotMax = Math.Max(rotMax, rot);
+                    }
+                    var tr2 = epC.Cenas[1].Trilhas[0];
+                    for (int f = 0; f <= 64; f += 2)
+                    {
+                        int x, y, escX, escY, rot; bool esp;
+                        Avaliador.TransformEm(tr2, f, true, out x, out y, out escX, out escY, out rot, out esp);
+                        escYMinResp = Math.Min(escYMinResp, escY);
+                        escYMaxResp = Math.Max(escYMaxResp, escY);
+                        rotResp = rot;
+                    }
+                }
+                bool ok26 = okConf && escYFim == 600 && xFim == 540 && rotMin == 4 && rotMax == 6
+                    && escYMinResp == 1000 && escYMaxResp == 1005 && rotResp == 7;
+                Registra("26-macro-compoe", ok26, "caminhada com keyframes de escala 100->60 (perspectiva): escala-y final " + escYFim + " permil (a do keyframe, sem briga), x final " + xFim + ", rotacao base 5 + inclinacao do passo = " + rotMin + ".." + rotMax + "; respirar sobre rotacao 7: escala-y oscila " + escYMinResp + ".." + escYMaxResp + " permil (0,5%), rotacao segue " + rotResp);
+            }
+
+            // --- C27: cada aviso dispara no fixture ruim e nao dispara na cena limpa
+            {
+                string pz = Path.Combine(varDir, "proj-avisos");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                foreach (string person in new[] { "alto", "baixo" })
+                {
+                    Directory.CreateDirectory(Path.Combine(pz, "personagens", person, "folhas"));
+                    Directory.CreateDirectory(Path.Combine(pz, "personagens", person, "poses"));
+                    var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
+                    File.WriteAllBytes(Path.Combine(pz, "personagens", person, "folhas", person + ".png"), Png.Encode(pose));
+                    File.WriteAllBytes(Path.Combine(pz, "personagens", person, "poses", "a.png"), Png.Encode(pose));
+                    File.WriteAllText(Path.Combine(pz, "personagens", person, person + ".poses.json"),
+                        "{\n  \"schema\": 1,\n  \"personagem\": \"" + person + "\",\n  \"poses\": [\n" +
+                        "    { \"nome\": \"" + person + ":a\", \"folha\": \"folhas/" + person + ".png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"olhar\": \"direita\" }\n  ]\n}");
+                }
+                var fundoA = new Bitmap(1080, 1920); fundoA.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoA));
+                string cab = "# Avisos\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 192\n\n## Elenco\n\n- alto\n- baixo\n\n## Acervo\n\n- alto:a = personagens/alto/poses/a.png\n- baixo:a = personagens/baixo/poses/a.png\n\n";
+                string cenaRuim = "## Cena 1\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha baixo\n\n- ancora: pes\n- 0q pose baixo:a em 540 1555 escala 60 rotacao 0 espelho nao corte\n\n" +
+                    "### Trilha alto\n\n- ancora: pes\n- 0q pose alto:a em 700 1400 escala 100 rotacao 0 espelho nao corte\n- 48q em 500 1400\n- 50q em 300 1400\n";
+                string cenaLimpa = "\n## Cena 2\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha alto\n\n- ancora: pes\n- 0q escala 100 rotacao 0 espelho nao corte\n- 0q..48q caminhar de 200 1500 ate 620 1500 passos 6 poses alto:a\n- 48q pose alto:a em 620 1500\n- 72q rotacao 2\n\n" +
+                    "### Trilha baixo\n\n- ancora: pes\n- 0q pose baixo:a em 300 1500 escala 95 rotacao 0 espelho nao corte\n- 24q rotacao 2\n- 48q rotacao -2\n- 72q rotacao 0\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), cab + cenaRuim + cenaLimpa);
+                var epA = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool okConf = epA.Erros.Count == 0;
+                string todos = string.Join("\n", epA.Avisos);
+                bool moonwalk = todos.Contains("cena 1") && todos.Contains("moonwalk de alto");
+                bool salto = todos.Contains("salto/teleporte de alto");
+                bool slideshow = todos.Contains("cena 1: slideshow");
+                bool escala = todos.Contains("escala x profundidade - baixo");
+                bool zindex = todos.Contains("z-index x profundidade - baixo");
+                bool limpaSemAviso = !todos.Contains("cena 2");
+                bool ok27 = okConf && moonwalk && salto && slideshow && escala && zindex && limpaSemAviso;
+                Registra("27-avisos-movimento", ok27, "cena ruim: moonwalk=" + moonwalk + ", salto=" + salto + ", slideshow=" + slideshow + ", escala=" + escala + ", z-index=" + zindex + "; cena limpa (macro caminhar a favor do olhar, escalas sãs, ordem certa) sem nenhum aviso=" + limpaSemAviso + "; total de avisos=" + epA.Avisos.Count);
+            }
+
+            // --- C28: validador pega fragmento sintetico e poupa o ajoelhado
+            {
+                string pz = Path.Combine(varDir, "proj-validador");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "folhas"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoV = new Bitmap(1080, 1920); fundoV.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoV));
+                // irmas em-pe 200x400 com base irregular (sem linha reta)
+                Func<Bitmap> figura = () =>
+                {
+                    var b = new Bitmap(200, 400);
+                    for (int y = 10; y < 390; y++)
+                    {
+                        int topo = y < 70 ? (70 - y) : 0; // cabeca arredondada, sem topo reto
+                        int esq = 20 + topo + (y * 7 % 13), dir = 180 - topo - (y * 5 % 11);
+                        for (int x = esq; x < dir; x++)
+                            if (y <= 380 + (x * 7 % 17)) b.Set(x, y, 120, 80, 40, 255);
+                    }
+                    return b;
+                };
+                var frag = new Bitmap(200, 200); // meio corpo serrado na cintura
+                for (int y = 10; y < 195; y++) for (int x = 20; x < 180; x++) frag.Set(x, y, 120, 80, 40, 255);
+                var ajoelhado = new Bitmap(260, 260); // silhueta e base irregulares, sem linha reta longa
+                for (int y = 10; y < 252; y++)
+                {
+                    int topo = y < 70 ? (70 - y) * 3 / 2 : 0;
+                    int esq = 10 + topo + (y * 7 % 13), dir = 250 - topo - (y * 5 % 11);
+                    for (int x = esq; x < dir; x++)
+                        if (y <= 220 + (x * 11 % 31)) ajoelhado.Set(x, y, 120, 80, 40, 255);
+                }
+                var folhaV = new Bitmap(400, 400); folhaV.Fill(239, 219, 181, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "folhas", "teste.png"), Png.Encode(folhaV));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(figura()));
+                var figB = figura(); figB.Set(30, 30, 121, 80, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "b.png"), Png.Encode(figB));
+                var figC = figura(); figC.Set(40, 40, 122, 80, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "c.png"), Png.Encode(figC));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "frag.png"), Png.Encode(frag));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "ajoelhado.png"), Png.Encode(ajoelhado));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
+                    "    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:b\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:c\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:frag\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:ajoelhado\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 260, \"h\": 260 }, \"pivo\": { \"x\": 130, \"y\": 259 }, \"postura\": \"ajoelhado\" }\n  ]\n}");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Validador\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 2\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n- teste:c = personagens/teste/poses/c.png\n- teste:frag = personagens/teste/poses/frag.png\n- teste:ajoelhado = personagens/teste/poses/ajoelhado.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 2q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                var epV = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var avisosV = Validador.Analisar(epV);
+                string todosV = string.Join("\n", avisosV);
+                bool fragAcusado = todosV.Contains("teste:frag") && todosV.Contains("poses irmas");
+                bool fragLinha = todosV.Contains("teste:frag") && todosV.Contains("linha horizontal reta");
+                bool ajoelhadoLimpo = !todosV.Contains("ajoelhado");
+                bool ok28 = epV.Erros.Count == 0 && fragAcusado && fragLinha && ajoelhadoLimpo;
+                Registra("28-validador-recorte", ok28, "fragmento meio-corpo acusado por irmas=" + fragAcusado + " e por linha reta=" + fragLinha + "; ajoelhado (postura propria, base irregular) sem aviso=" + ajoelhadoLimpo + "; avisos=" + avisosV.Count);
+            }
+
+            // --- C29: limpeza remove ilha sintetica sem comer borda creme
+            {
+                var img = new Bitmap(600, 600);
+                for (int y = 0; y < 300; y++)
+                    for (int x = 0; x < 600; x++) img.Set(x, y, 150, 40, 40, 255); // tronco
+                // metade esquerda: pernas escuras + ilha bege entre elas + tenis brancos
+                for (int y = 300; y < 580; y++)
+                {
+                    for (int x = 60; x < 110; x++) img.Set(x, y, 40, 30, 20, 255);
+                    for (int x = 190; x < 240; x++) img.Set(x, y, 40, 30, 20, 255);
+                }
+                for (int y = 450; y < 570; y++)
+                    for (int x = 110; x < 190; x++) img.Set(x, y, 239, 219, 181, 255); // ilha (cor do fundo)
+                for (int y = 560; y < 590; y++)
+                {
+                    for (int x = 50; x < 120; x++) img.Set(x, y, 245, 240, 235, 255);
+                    for (int x = 180; x < 250; x++) img.Set(x, y, 245, 240, 235, 255);
+                }
+                // metade direita: saia clara com mancha creme (fronteira nao escura)
+                for (int y = 400; y < 580; y++)
+                    for (int x = 320; x < 580; x++) img.Set(x, y, 200, 180, 150, 255);
+                for (int y = 480; y < 560; y++)
+                    for (int x = 400; x < 500; x++) img.Set(x, y, 239, 219, 181, 255); // mancha creme
+                var epL = new Episodio { Diretorio = varDir };
+                var infoL = new PoseInfo { Nome = "teste:ilha", Img = img };
+                var res = Limpeza.LimparPose(epL, infoL);
+                int ilhaRestante = 0, manchaRestante = 0;
+                for (int y = 450; y < 560; y++)
+                    for (int x = 110; x < 190; x++)
+                        if (res.Limpa.Px[res.Limpa.Idx(x, y) + 3] >= 128) ilhaRestante++;
+                for (int y = 480; y < 560; y++)
+                    for (int x = 400; x < 500; x++)
+                        if (res.Limpa.Px[res.Limpa.Idx(x, y) + 3] >= 128) manchaRestante++;
+                bool ok29 = !res.Recusada && ilhaRestante == 0 && manchaRestante == 100 * 80;
+                Registra("29-limpeza-ilha", ok29, "ilha bege entre pernas escuras removida (restante " + ilhaRestante + "px de " + (80 * 120) + "); mancha creme cercada por tecido claro preservada (" + manchaRestante + "px de " + (100 * 80) + "); removidos=" + res.Removidos);
+            }
+
+            // --- C30: pivo anatomico estimado no ponto medio entre os pes
+            {
+                var img = new Bitmap(300, 600);
+                for (int y = 300; y < 600; y++)
+                {
+                    for (int x = 50; x < 90; x++) img.Set(x, y, 40, 30, 20, 255);
+                    for (int x = 200; x < 240; x++) img.Set(x, y, 40, 30, 20, 255);
+                }
+                int estimado = Pivos.EstimarPivoX(img);
+                bool ok30 = Math.Abs(estimado - 145) <= 3;
+                Registra("30-pivo-anatomico", ok30, "pes em x50..89 e x200..239 (centros 69 e 219): pivo estimado x=" + estimado + " (ponto medio 144)");
+            }
+
+            // --- C31: JA_PRONTO versionado + hash de conteudo
+            {
+                string pz = Path.Combine(varDir, "proj-ja-pronto");
+                var fundoJ = new Bitmap(1080, 1920); fundoJ.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pz, fundoJ);
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), CabecalhoTeste(4) +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 4q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                string saidaJ = Path.Combine(varDir, "saida-ja-pronto");
+                if (Directory.Exists(saidaJ)) Directory.Delete(saidaJ, true);
+                var rj1 = RodarExe("render \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaJ + "\" --crf 18");
+                var rj2 = RodarExe("render \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaJ + "\" --crf 18");
+                bool reaproveita = rj2.Item2.Contains("JA_PRONTO");
+                // altera 1 pixel do PNG da pose (mesmo nome de arquivo)
+                string posePath = Path.Combine(pz, "personagens", "teste", "poses", "a.png");
+                var poseImg = Png.Load(posePath);
+                poseImg.Set(0, 0, 193, 0, 0, 255);
+                File.WriteAllBytes(posePath, Png.Encode(poseImg));
+                var rj3 = RodarExe("render \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaJ + "\" --crf 18");
+                bool pixelInvalida = rj3.Item2.Contains("RENDER_OK") && !rj3.Item2.Contains("JA_PRONTO");
+                // altera um campo do sidecar (olhar)
+                string scPath = Path.Combine(pz, "personagens", "teste", "teste.poses.json");
+                File.WriteAllText(scPath, File.ReadAllText(scPath).Replace("\"pivo\": { \"x\": 100, \"y\": 399 }", "\"pivo\": { \"x\": 100, \"y\": 399 }, \"olhar\": \"frente\""));
+                var rj4 = RodarExe("render \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaJ + "\" --crf 18");
+                bool sidecarInvalida = rj4.Item2.Contains("RENDER_OK") && !rj4.Item2.Contains("JA_PRONTO");
+                // estado com versao antiga do motor
+                string estadoPath = Path.Combine(saidaJ, "estado.json");
+                File.WriteAllText(estadoPath, File.ReadAllText(estadoPath).Replace(MotorInfo.Versao, "0.0.0-antiga"));
+                var rj5 = RodarExe("render \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaJ + "\" --crf 18");
+                bool versaoInvalida = rj5.Item2.Contains("RENDER_OK") && !rj5.Item2.Contains("JA_PRONTO");
+                bool ok31 = rj1.Item1 == 0 && reaproveita && pixelInvalida && sidecarInvalida && versaoInvalida;
+                Registra("31-ja-pronto-versionado", ok31, "sem alteracao reaproveita=" + reaproveita + "; 1 pixel alterado no PNG invalida=" + pixelInvalida + "; campo do sidecar alterado invalida=" + sidecarInvalida + "; versao antiga do motor invalida=" + versaoInvalida);
+            }
+
+            // --- C32: comando expandir imprime marcos primitivos que conferem
+            {
+                string pz = Path.Combine(varDir, "proj-macro-caminhar");
+                var rExp = RodarExe("expandir \"" + Path.Combine(pz, "episodio.md") + "\"");
+                bool semMacro = rExp.Item1 == 0 && !rExp.Item2.Contains("caminhar") && rExp.Item2.Contains("pose teste:a");
+                string expandidoPath = Path.Combine(pz, "episodio-expandido.md");
+                File.WriteAllText(expandidoPath, rExp.Item2);
+                var rConf = RodarExe("conferir \"" + expandidoPath + "\"");
+                File.Delete(expandidoPath);
+                bool ok32 = semMacro && rConf.Item1 == 0;
+                Registra("32-expandir", ok32, "expandir saiu " + rExp.Item1 + ", sem linha de macro=" + semMacro + "; roteiro expandido confere=" + (rConf.Item1 == 0));
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }
