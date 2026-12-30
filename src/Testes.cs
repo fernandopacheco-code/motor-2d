@@ -926,6 +926,56 @@ namespace Motor2D
                 Registra("32-expandir", ok32, "expandir saiu " + rExp.Item1 + ", sem linha de macro=" + semMacro + "; roteiro expandido confere=" + (rConf.Item1 == 0));
             }
 
+            // --- C33: validador checa topo e base da folha de origem (padding de
+            // 6px do extrator esconde o corte da trava da borda do PNG)
+            {
+                string pz = Path.Combine(varDir, "proj-borda-folha");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "folhas"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoB = new Bitmap(1080, 1920); fundoB.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoB));
+                var folhaB = new Bitmap(400, 400); folhaB.Fill(239, 219, 181, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "folhas", "teste.png"), Png.Encode(folhaB));
+                Func<int, int, Bitmap> figuraB = (topoY, baseY) =>
+                {
+                    var b = new Bitmap(200, 400);
+                    for (int y = topoY; y <= baseY; y++)
+                    {
+                        int topo = y < topoY + 60 ? (topoY + 60 - y) : 0;
+                        int esq = 20 + topo + (y * 7 % 13), dir = 180 - topo - (y * 5 % 11);
+                        for (int x = esq; x < dir; x++)
+                            if (y <= baseY - (x * 7 % 13)) b.Set(x, y, 120, 80, 40, 255);
+                    }
+                    return b;
+                };
+                // base: figura ate y=390 no PNG (padding inferior nao dispara a
+                // trava do PNG), mas retangulo y=10 poe a sola na base da folha
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "base.png"), Png.Encode(figuraB(10, 390)));
+                // topo: figura a 2px do topo do PNG com retangulo y=0 na folha
+                var figTopo = figuraB(2, 380); figTopo.Set(30, 30, 121, 80, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "topo.png"), Png.Encode(figTopo));
+                // limpa: margem de verdade nas quatro bordas da folha
+                var figLimpa = figuraB(10, 380); figLimpa.Set(40, 40, 122, 80, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "limpa.png"), Png.Encode(figLimpa));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
+                    "    { \"nome\": \"teste:base\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 390 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:topo\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:limpa\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Borda folha\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 2\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:base = personagens/teste/poses/base.png\n- teste:topo = personagens/teste/poses/topo.png\n- teste:limpa = personagens/teste/poses/limpa.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 2q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:limpa em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                var epB = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var avisosB = Validador.Analisar(epB);
+                string todosB = string.Join("\n", avisosB);
+                bool baseAcusada = todosB.Contains("teste:base") && todosB.Contains("borda da folha");
+                bool topoAcusado = todosB.Contains("teste:topo") && todosB.Contains("borda da folha");
+                bool limpaSemAviso = !todosB.Contains("teste:limpa");
+                bool ok33 = epB.Erros.Count == 0 && baseAcusada && topoAcusado && limpaSemAviso;
+                Registra("33-validador-borda-folha", ok33, "base da folha acusada mesmo com padding no PNG=" + baseAcusada + "; topo acusado=" + topoAcusado + "; pose com margem sem aviso=" + limpaSemAviso + "; avisos=" + avisosB.Count);
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }

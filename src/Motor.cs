@@ -2277,7 +2277,9 @@ namespace Motor2D
                 if (opacos == 0) { avisos.Add("AVISO recorte " + nomes + ": pose vazia (sem pixel opaco)"); continue; }
                 if (minX <= 2 || minY <= 2 || maxX >= img.W - 3 || maxY >= img.H - 3)
                     avisos.Add("AVISO recorte " + nomes + ": pixel opaco a <=2px da borda do PNG (recorte encostado; conferir se cortou a figura)");
-                // figura encostada na borda esquerda/direita da folha de origem
+                // figura encostada em qualquer borda da folha de origem (laterais,
+                // topo e base): o padding de 6px do extrator esconde o corte da
+                // trava da borda do PNG, entao a folha e a referencia decisiva
                 if (info.Folha != null)
                 {
                     int fr, fg, fb;
@@ -2286,8 +2288,9 @@ namespace Motor2D
                     Bitmap folha;
                     if (ep.Bitmaps.TryGetValue(absFolha, out folha))
                     {
-                        if (info.RetX + minX <= 2 || info.RetX + maxX >= folha.W - 3)
-                            avisos.Add("AVISO recorte " + nomes + ": figura encostada na borda lateral da folha " + info.Folha + " (conferir se a geracao cortou a figura)");
+                        if (info.RetX + minX <= 2 || info.RetX + maxX >= folha.W - 3 ||
+                            info.RetY + minY <= 2 || info.RetY + maxY >= folha.H - 3)
+                            avisos.Add("AVISO recorte " + nomes + ": figura encostada na borda da folha " + info.Folha + " (conferir se a geracao cortou a figura)");
                     }
                 }
                 int buracos = Recorte.Buracos(img);
