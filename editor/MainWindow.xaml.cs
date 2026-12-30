@@ -122,7 +122,9 @@ namespace Motor2DEditor
         void EstadoEm(Trilha tr, int f, out string pose, out int x, out int y, out int escX, out int escY, out int rot, out bool esp)
         {
             var cena = CenaAtual();
-            pose = Avaliador.PoseEfetiva(_ep, cena, tr, f);
+            // PoseEm, nao PoseEfetiva: arrastar durante a fala nao pode gravar a
+            // pose de boca no marco (C10)
+            pose = Avaliador.PoseEm(tr, f);
             Avaliador.TransformEm(tr, f, cena.Exposicao == "twos", out x, out y, out escX, out escY, out rot, out esp);
         }
 
@@ -196,8 +198,8 @@ namespace Motor2DEditor
             PoseInfo info;
             if (pose == null || !_ep.Poses.TryGetValue(pose, out info) || info.Img == null)
             { RctSel.Visibility = Visibility.Hidden; LinPivoH.Visibility = Visibility.Hidden; LinPivoV.Visibility = Visibility.Hidden; return; }
-            double x0 = x - info.PivoX * escX / 100.0, y0 = y - info.PivoY * escY / 100.0;
-            double w = info.Img.W * escX / 100.0, h = info.Img.H * escY / 100.0;
+            double x0 = x - info.PivoX * escX / 1000.0, y0 = y - info.PivoY * escY / 1000.0;
+            double w = info.Img.W * escX / 1000.0, h = info.Img.H * escY / 1000.0;
             double hx0, hy0, hx1, hy1, hpx, hpy;
             MestreParaHost(x0, y0, out hx0, out hy0);
             MestreParaHost(x0 + w, y0 + h, out hx1, out hy1);
@@ -243,12 +245,13 @@ namespace Motor2DEditor
             var tr = TrilhaSel(); if (tr == null) return;
             string pose; int x, y, escX, escY, rot; bool esp;
             EstadoEm(tr, _frame, out pose, out x, out y, out escX, out escY, out rot, out esp);
-            var ch = UpsertChave(tr, _frame);
+            int f = QuadroEditavel();
+            var ch = UpsertChave(tr, f);
             PreencherChave(ch, pose, _dragX, _dragY, escX, escY, rot, esp);
             MarcarSujo();
             PreencherMarcos();
             AtualizarPrevia();
-            Log("Marco no quadro " + _frame + "q: " + tr.Personagem + " em " + _dragX + " " + _dragY + ".");
+            Log("Marco no quadro " + f + "q: " + tr.Personagem + " em " + _dragX + " " + _dragY + "." + (f != _frame ? " (quadro impar em twos arredondado pro par)" : ""));
         }
 
         ChaveTrilha UpsertChave(Trilha tr, int f)
@@ -426,10 +429,11 @@ namespace Motor2DEditor
             if (tr == null || pose == null) { Log("Escolha o personagem e a pose primeiro."); return; }
             string p0; int x, y, escX, escY, rot; bool esp;
             EstadoEm(tr, _frame, out p0, out x, out y, out escX, out escY, out rot, out esp);
-            var ch = UpsertChave(tr, _frame);
+            int f = QuadroEditavel();
+            var ch = UpsertChave(tr, f);
             PreencherChave(ch, pose, x, y, escX, escY, rot, esp);
             MarcarSujo(); PreencherMarcos(); AtualizarPrevia();
-            Log("Pose " + pose + " aplicada no quadro " + _frame + "q.");
+            Log("Pose " + pose + " aplicada no quadro " + f + "q." + (f != _frame ? " (quadro impar em twos arredondado pro par)" : ""));
         }
 
         void BtnAplicarMarco_Click(object sender, RoutedEventArgs e)
@@ -439,7 +443,13 @@ namespace Motor2DEditor
             if (i < 0 || i >= tr.Chaves.Count) { Log("Escolha um marco na lista primeiro."); return; }
             var ch = tr.Chaves[i];
             int v;
-            if (int.TryParse(TxtQ.Text, out v)) ch.Quadro = v;
+            if (int.TryParse(TxtQ.Text, out v))
+            {
+                var cena = CenaAtual();
+                if (cena != null && cena.Exposicao == "twos" && v % 2 != 0)
+                { Log("Quadro " + v + "q e impar em twos; arredondado pra " + (v - 1) + "q."); v -= 1; }
+                ch.Quadro = v;
+            }
             if (int.TryParse(TxtX.Text, out v)) { ch.TemPos = true; ch.X = v; }
             if (int.TryParse(TxtY.Text, out v)) { ch.TemPos = true; ch.Y = v; }
             var partesEsc = TxtEsc.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -478,15 +488,49 @@ namespace Motor2DEditor
             if (dlg.ShowDialog() == true) CarregarProjeto(dlg.FileName);
         }
 
-        void SalvarSeSujo()
+        // em twos, marco so nasce em quadro par (chave impar quebra a conferencia)
+        int QuadroEditavel()
         {
-            if (!_dirty || _ep == null) return;
-            string bak = _mdPath + ".bak";
-            try { File.Copy(_mdPath, bak, true); } catch { }
+            var cena = CenaAtual();
+            if (cena != null && cena.Exposicao == "twos" && _frame % 2 != 0) return _frame - 1;
+            return _frame;
+        }
+
+        // Salvar reescreve o roteiro a partir do modelo (comentarios e macros nao
+        // sobrevivem): nunca por cima de roteiro com erros de conferencia, e a
+        // copia anterior ganha timestamp pra nao ser sobrescrita no proximo save.
+        bool SalvarSeSujo()
+        {
+            if (_ep == null) return false;
+            if (!_dirty) return true;
+            if (_ep.Erros.Count > 0)
+            {
+                Log("Nao salvo: roteiro com " + _ep.Erros.Count + " erro(s) de conferencia. Corrija o episodio.md antes de salvar pelo editor, senao linhas com erro somem na reescrita.");
+                return false;
+            }
+            string bak = _mdPath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bak";
+            if (File.Exists(bak)) bak = _mdPath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".bak";
+            try { File.Copy(_mdPath, bak, false); } catch { }
             File.WriteAllText(_mdPath, Serializador.Escrever(_ep, _titulo));
             _dirty = false;
-            LblStatus.Text = "Roteiro salvo (cópia anterior em episodio.md.bak).";
-            Log("Roteiro salvo em " + _mdPath);
+            LblStatus.Text = "Roteiro salvo (copia anterior em " + Path.GetFileName(bak) + ").";
+            Log("Roteiro salvo em " + _mdPath + " (copia anterior: " + bak + ")");
+            return true;
+        }
+
+        // Conferir/Renderizar leem o arquivo em disco: com alteracoes nao salvas,
+        // pergunta antes em vez de salvar sozinho. Devolve false se o usuario cancelar
+        // ou se o salvamento for recusado.
+        bool PrepararArquivo(string acao)
+        {
+            if (!_dirty) return true;
+            var r = MessageBox.Show(
+                "Ha alteracoes nao salvas. Salvar antes de " + acao + "?\n\nSim: salva e continua. Nao: " + acao + " o arquivo em disco, sem as alteracoes. Cancelar: nao faz nada.",
+                "Alteracoes nao salvas", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (r == MessageBoxResult.Cancel) { Log(acao + " cancelado; alteracoes continuam nao salvas."); return false; }
+            if (r == MessageBoxResult.Yes) return SalvarSeSujo();
+            Log("Atencao: " + acao + " o arquivo em disco; as alteracoes nao salvas ficaram de fora.");
+            return true;
         }
 
         void BtnSalvar_Click(object sender, RoutedEventArgs e)
@@ -499,7 +543,7 @@ namespace Motor2DEditor
         void BtnConferir_Click(object sender, RoutedEventArgs e)
         {
             if (_ep == null) return;
-            SalvarSeSujo();
+            if (!PrepararArquivo("conferir")) return;
             var ep2 = Carregador.Carregar(_mdPath);
             foreach (string a in ep2.Avisos) Log("aviso: " + a);
             foreach (string er in ep2.Erros) Log("ERRO: " + er);
@@ -509,7 +553,7 @@ namespace Motor2DEditor
         async void BtnRenderizar_Click(object sender, RoutedEventArgs e)
         {
             if (_ep == null) return;
-            SalvarSeSujo();
+            if (!PrepararArquivo("renderizar")) return;
             string cli = AcharCli();
             if (cli == null) { Log("Não achei o motor (Motor2D.exe) em ..\\app nem em E:\\Motor2D\\app."); return; }
             string saida = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(_mdPath)), "saida");

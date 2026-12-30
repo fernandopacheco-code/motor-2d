@@ -34,7 +34,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.3.0";
+        public const string Versao = "2.4.0"; // Bloco 1 (Seguranca): falsos verdes fechados, --estrito, hash de build, pivo dobradica
     }
 
     // ============================== BITMAP ==============================
@@ -251,7 +251,12 @@ namespace Motor2D
         public string Easing;          // null = ausente
     }
     sealed class ChaveCamera { public int Quadro; public int X, Y; public bool TemZoom; public int Zoom; public string Easing; }
-    sealed class Camada { public string Nome; public string Caminho; public int Parallax; public bool Espelho; }
+    sealed class Camada
+    {
+        public string Nome; public string Caminho; public int Parallax; public bool Espelho;
+        public string Plano; // "frente" desenha depois dos personagens; "fundo" antes; null = pelo nome (frente/primeiro_plano = frente)
+        public bool EhFrente { get { return Plano == "frente" || (Plano == null && (Nome == "frente" || Nome == "primeiro_plano")); } }
+    }
     // Macro de trilha (Etapa 2): nao sobrevive a expansao; conferir e render so
     // veem marcos primitivos. Compoe por cima dos keyframes base da trilha.
     sealed class MacroTrilha
@@ -267,7 +272,15 @@ namespace Motor2D
         public int Ciclo = 64;          // quadros por ciclo
         public int AmplitudePermil = 5; // 5 = 0,5% de escala-y
     }
-    sealed class Trilha { public string Personagem; public string Ancora; public List<ChaveTrilha> Chaves = new List<ChaveTrilha>(); public List<MacroTrilha> Macros = new List<MacroTrilha>(); }
+    sealed class Trilha
+    {
+        public string Personagem; public string Ancora;
+        public List<ChaveTrilha> Chaves = new List<ChaveTrilha>();
+        public List<MacroTrilha> Macros = new List<MacroTrilha>();
+        // trechos de macro caminhar ja expandidos: o medidor nao chama de deslize
+        // a caminhada intencional de pose unica (bob/inclinacao sao o movimento)
+        public List<int[]> TrechosCaminhar = new List<int[]>();
+    }
     sealed class MarcaBoca { public int Quadro; public bool Aberta; }
     sealed class Fala { public string Personagem; public string Ref; public int Inicio; public int Quadros; public List<MarcaBoca> Marcas = new List<MarcaBoca>(); }
     sealed class Cena
@@ -300,6 +313,7 @@ namespace Motor2D
         // Ausente = sidecar legado (retangulo ja inclui o padding).
         public int Pad = -1;
         public string HashPng;
+        public bool PivoManual; // dobradica/pivo escolhido a mao: recalcular-pivos nao move
     }
     sealed class Episodio
     {
@@ -528,6 +542,7 @@ namespace Motor2D
             if (eq < 0) throw new Exception("acervo sem '='");
             string nome = c.Substring(0, eq).Trim(), caminho = c.Substring(eq + 1).Trim();
             if (!Texto.CaminhoValido(caminho)) throw new Exception("caminho invalido no acervo: " + caminho);
+            if (ep.Acervo.ContainsKey(nome)) { ep.Erros.Add("chave repetida no acervo: " + nome + " (a segunda entrada nao sobrescreve a primeira)"); return; }
             ep.Acervo[nome] = caminho;
         }
         static void ParseCenaProp(Episodio ep, Cena cena, string c)
@@ -564,19 +579,20 @@ namespace Motor2D
             string nome = c.Substring(0, dois).Trim();
             string resto = c.Substring(dois + 1).Trim();
             var p = resto.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            // nome: caminho parallax P [espelho sim|nao]
-            if (p.Length != 3 && p.Length != 5) throw new Exception("camada mal formada: " + c);
-            if (p[1] != "parallax") throw new Exception("camada mal formada: " + c);
+            // nome: caminho parallax P [espelho sim|nao] [plano frente|fundo]
+            if (p.Length < 3 || p[1] != "parallax") throw new Exception("camada mal formada: " + c);
             if (!Texto.CaminhoValido(p[0])) throw new Exception("caminho invalido na camada: " + p[0]);
             int par = int.Parse(p[2]);
             if (par < 0 || par > 200) throw new Exception("parallax fora de 0..200");
-            bool espelho = false;
-            if (p.Length == 5)
+            bool espelho = false; string plano = null;
+            for (int i = 3; i < p.Length; i += 2)
             {
-                if (p[3] != "espelho" || (p[4] != "sim" && p[4] != "nao")) throw new Exception("camada mal formada: " + c);
-                espelho = p[4] == "sim";
+                if (i + 1 >= p.Length) throw new Exception("camada mal formada: " + c);
+                if (p[i] == "espelho" && (p[i + 1] == "sim" || p[i + 1] == "nao")) espelho = p[i + 1] == "sim";
+                else if (p[i] == "plano" && (p[i + 1] == "frente" || p[i + 1] == "fundo")) plano = p[i + 1];
+                else throw new Exception("camada mal formada: " + c);
             }
-            cena.Camadas.Add(new Camada { Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho });
+            cena.Camadas.Add(new Camada { Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho, Plano = plano });
         }
         static void ParseCamera(Episodio ep, Cena cena, string c)
         {
@@ -725,6 +741,17 @@ namespace Motor2D
                 if (ep.Cenas[i].TransicaoTipo == "crossfade") soma -= ep.Cenas[i].TransicaoQuadros;
             if (ep.QuadrosTotal > 0 && soma != ep.QuadrosTotal)
                 ep.Erros.Add("quadros do cabecalho (" + ep.QuadrosTotal + ") nao batem com a soma das cenas (" + soma + ")");
+            // transicao declarada na cena vale pra passagem pra PROXIMA: crossfade tem de
+            // caber nas duas cenas e transicao na ultima cena nao pode ser ignorada em silencio
+            for (int i = 0; i < ep.Cenas.Count; i++)
+            {
+                var ci = ep.Cenas[i];
+                if (ci.TransicaoTipo == "corte") continue;
+                if (i + 1 >= ep.Cenas.Count)
+                    ep.Erros.Add("cena " + ci.Numero + ": transicao " + ci.TransicaoTipo + " na ultima cena seria ignorada (sem cena seguinte); tire a transicao ou acrescente uma cena");
+                else if (ci.TransicaoTipo == "crossfade" && ci.TransicaoQuadros >= ep.Cenas[i + 1].Duracao)
+                    ep.Erros.Add("cena " + ci.Numero + ": crossfade de " + ci.TransicaoQuadros + "q nao cabe na cena seguinte (" + ep.Cenas[i + 1].Duracao + "q); a duracao tem de ser menor que as duas cenas");
+            }
             // nome nao pode ser personagem e objeto ao mesmo tempo (a conferencia distingue pelo cadastro)
             foreach (string nome in ep.Objetos)
                 if (ep.Elenco.Contains(nome)) ep.Erros.Add("nome no elenco e nos objetos ao mesmo tempo: " + nome);
@@ -787,11 +814,14 @@ namespace Motor2D
                                 info.Pad = campo.GetInt32();
                             if (ent.TryGetProperty("hashPng", out campo) && campo.ValueKind == JsonValueKind.String)
                                 info.HashPng = campo.GetString();
+                            if (ent.TryGetProperty("pivoManual", out campo) && (campo.ValueKind == JsonValueKind.True || campo.ValueKind == JsonValueKind.False))
+                                info.PivoManual = campo.GetBoolean();
                             int limPivoX = info.RetW + (info.Pad > 0 ? 2 * info.Pad : 0);
                             int limPivoY = info.RetH + (info.Pad > 0 ? 2 * info.Pad : 0);
                             if (info.PivoX < 0 || info.PivoX >= limPivoX || info.PivoY < 0 || info.PivoY >= limPivoY)
                                 ep.Erros.Add("pivo fora do retangulo: " + nome);
-                            mapa[nome] = info;
+                            if (mapa.ContainsKey(nome)) ep.Erros.Add("pose repetida no sidecar: " + nome + " (" + rel + ")");
+                            else mapa[nome] = info;
                         }
                     }
                 }
@@ -805,6 +835,11 @@ namespace Motor2D
                 if (dois < 0) { ep.Erros.Add("nome de acervo sem personagem: " + nome); continue; }
                 string person = nome.Substring(0, dois);
                 if (!ep.Elenco.Contains(person) && !ep.Objetos.Contains(person)) { ep.Erros.Add("acervo de nome fora do elenco e dos objetos: " + nome); continue; }
+                // identidade: o PNG de uma pose mora na pasta do proprio dono; apontar pra
+                // pasta de outro personagem troca a identidade em silencio
+                string pastaDono = (ep.Objetos.Contains(person) && !ep.Elenco.Contains(person) ? "objetos/" : "personagens/") + person + "/";
+                if (!kv.Value.StartsWith(pastaDono))
+                    ep.Erros.Add("acervo " + nome + " aponta pra fora da pasta do dono (" + kv.Value + "; esperado " + pastaDono + "...): identidade trocada?");
                 Bitmap img = BitmapDe(ep, kv.Value);
                 if (img == null) continue;
                 Dictionary<string, PoseInfo> mapa;
@@ -826,6 +861,22 @@ namespace Motor2D
                     ep.Poses[nome] = info;
                 }
                 else ep.Erros.Add("pose sem entrada no sidecar (sem pivo): " + nome);
+            }
+            // pivo no meio do corpo: personagem com pivo bem acima da base do alfa flutua
+            // (objeto e isento: dobradica de porta e pivo legitimo no meio; busto tambem)
+            foreach (var kv in ep.Poses)
+            {
+                var info = kv.Value;
+                string dono = kv.Key.Substring(0, kv.Key.IndexOf(':'));
+                if (ep.Objetos.Contains(dono) && !ep.Elenco.Contains(dono)) continue;
+                if (info.Postura == "busto" || info.Img == null) continue;
+                int mnx, mny, mxx, mxy, opq;
+                Recorte.CaixaOpaca(info.Img, out mnx, out mny, out mxx, out mxy, out opq);
+                if (opq == 0) continue;
+                int altura = mxy - mny + 1;
+                int acima = mxy - info.PivoY;
+                if (acima > Math.Max(30, altura / 10))
+                    ep.Avisos.Add("AVISO pivo " + kv.Key + ": pivo y=" + info.PivoY + " esta " + acima + "px acima da base do alfa (y=" + mxy + ", altura da figura " + altura + "px); personagem flutua ou pivo no meio do corpo");
             }
             // macros expandem pra marcos primitivos antes do conferir: o conferir e o
             // render nunca veem macro, so marcos comuns (auditavel pelo comando expandir)
@@ -864,6 +915,15 @@ namespace Motor2D
             if ((cena.TransicaoTipo == "fade" || cena.TransicaoTipo == "crossfade") && (cena.TransicaoQuadros <= 0 || cena.TransicaoQuadros >= cena.Duracao))
                 ep.Erros.Add("cena " + cena.Numero + ": transicao invalida");
             if (cena.Camadas.Count == 0) ep.Erros.Add("cena " + cena.Numero + ": sem camadas");
+            foreach (var cam in cena.Camadas)
+                if (cam.Plano == "fundo" && (cam.Nome == "frente" || cam.Nome == "primeiro_plano"))
+                    ep.Erros.Add("cena " + cena.Numero + ": camada " + cam.Nome + " com plano fundo (o nome promete frente); renomeie a camada ou use plano frente");
+            {
+                var nomesTrilha = new HashSet<string>();
+                foreach (var tr in cena.Trilhas)
+                    if (!nomesTrilha.Add(tr.Personagem))
+                        ep.Erros.Add("cena " + cena.Numero + ": duas trilhas do mesmo nome (" + tr.Personagem + ") viram clone em cena; instancia explicita ainda nao existe, use um segundo cadastro (ex. " + tr.Personagem + "2)");
+            }
             foreach (var cam in cena.Camadas) BitmapDe(ep, cam.Caminho);
             // zoom: sem chave de zoom vale a regra legada (fixo, 120000 divisivel, caminho inteiro).
             // Com chave de zoom, o zoom anima e qualquer inteiro em 500..2000 vale (o da cena vira o
@@ -955,6 +1015,28 @@ namespace Motor2D
             // Vizinho: extensao inteira exata do render. Suave: pegada exata das colunas/linhas com
             // peso nao-zero no bilinear (pode pedir 1px de folga onde o zoom encosta na borda do prato).
             bool suave = cena.Amostragem == "suave";
+            // camada base (primeira que nao e frente) com transparente dentro da janela
+            // vira preto no MP4: a conferencia checa o alfa amostrado, nao so o retangulo.
+            // Imagem integral de alfa<255 pra consulta O(1) por quadro; confirmacao exata
+            // nas colunas/linhas amostradas quando a integral acusa.
+            Camada camadaBase = null;
+            foreach (var cam in cena.Camadas) if (!cam.EhFrente) { camadaBase = cam; break; }
+            Bitmap bmpBase = camadaBase != null ? BitmapDe(ep, camadaBase.Caminho) : null;
+            int[] integralAlfa = null;
+            if (bmpBase != null)
+            {
+                integralAlfa = new int[(bmpBase.W + 1) * (bmpBase.H + 1)];
+                for (int y = 0; y < bmpBase.H; y++)
+                {
+                    int linha = 0;
+                    for (int x = 0; x < bmpBase.W; x++)
+                    {
+                        if (bmpBase.Px[(y * bmpBase.W + x) * 4 + 3] < 255) linha++;
+                        integralAlfa[(y + 1) * (bmpBase.W + 1) + x + 1] = integralAlfa[y * (bmpBase.W + 1) + x + 1] + linha;
+                    }
+                }
+            }
+            bool alfaAcusado = false;
             for (int f = 0; f < cena.Duracao; f++)
             {
                 int cx = Avaliador.CamX(cena, f), cy = Avaliador.CamY(cena, f);
@@ -982,6 +1064,54 @@ namespace Motor2D
                     {
                         ep.Erros.Add("cena " + cena.Numero + ": janela da camera sai do bitmap da camada " + cam.Nome + " no quadro " + f);
                         f = cena.Duracao; break;
+                    }
+                    if (!alfaAcusado && cam == camadaBase && integralAlfa != null)
+                    {
+                        int W1 = b.W + 1;
+                        int naJanela = integralAlfa[(maxY + 1) * W1 + maxX + 1] - integralAlfa[minY * W1 + maxX + 1]
+                                     - integralAlfa[(maxY + 1) * W1 + minX] + integralAlfa[minY * W1 + minX];
+                        if (naJanela > 0)
+                        {
+                            // base nao cobre sozinha: confirma na COMPOSICAO das camadas
+                            // de fundo (faixas complementares sao legitimas, ex. fixture).
+                            // Amostragem de 4 em 4px da tela; ponto sem nenhuma camada
+                            // opaca vira preto no MP4.
+                            // offsets e bitmaps resolvidos uma vez por quadro (nao por ponto)
+                            var comp = new List<Tuple<Bitmap, int, int, bool>>();
+                            foreach (var camada in cena.Camadas)
+                            {
+                                // frente tambem cobre o pixel final (desenha por ultimo)
+                                Bitmap bc = BitmapDe(ep, camada.Caminho);
+                                if (bc == null) continue;
+                                comp.Add(Tuple.Create(bc,
+                                    Compositor.OffsetCamada(cx, ep.QuadroW, zoom, camada.Parallax),
+                                    Compositor.OffsetCamada(cy, ep.QuadroH, zoom, camada.Parallax),
+                                    camada.Espelho));
+                            }
+                            bool descoberto = false;
+                            for (int my = 0; my < ep.QuadroH && !descoberto; my += 4)
+                            {
+                                for (int mx = 0; mx < ep.QuadroW && !descoberto; mx += 4)
+                                {
+                                    bool coberto = false;
+                                    foreach (var camada in comp)
+                                    {
+                                        Bitmap bc = camada.Item1;
+                                        int qx = suave ? Compositor.ColunaSuaveQ(camada.Item2, mx, zoom) : camada.Item2 + mx * 1000 / zoom;
+                                        int qy = suave ? Compositor.ColunaSuaveQ(camada.Item3, my, zoom) : camada.Item3 + my * 1000 / zoom;
+                                        if (camada.Item4) qx = bc.W - 1 - qx;
+                                        if (qx < 0 || qx >= bc.W || qy < 0 || qy >= bc.H) continue;
+                                        if (bc.Px[(qy * bc.W + qx) * 4 + 3] >= 255) { coberto = true; break; }
+                                    }
+                                    if (!coberto) descoberto = true;
+                                }
+                            }
+                            if (descoberto)
+                            {
+                                ep.Erros.Add("cena " + cena.Numero + ": fundo descoberto dentro da janela da camera no quadro " + f + " (camada base " + cam.Nome + " com " + naJanela + "px de alfa<255 no retangulo da janela e nenhuma camada de fundo cobre o ponto; vira preto no MP4)");
+                                alfaAcusado = true;
+                            }
+                        }
                     }
                 }
             }
@@ -1148,6 +1278,7 @@ namespace Motor2D
         // espaco de centros de pixel da fonte. i0 = coluna base; fx256 = fracao em 1/256
         // (arredondamento metade-para-cima, deterministico). A conferencia usa a mesma conta
         // para medir a pegada exata da janela.
+        public static int ColunaSuaveQ(int off, int m, int zoom) { int i0, fx; ColunaSuave(off, m, zoom, out i0, out fx); return i0; }
         public static void ColunaSuave(int off, int m, int zoom, out int i0, out int fx256)
         {
             double s = off + (m + 0.5) * 1000.0 / zoom - 0.5;
@@ -1204,7 +1335,7 @@ namespace Motor2D
             // Caminho inteiro legado: vizinho + zoom divisor de 120000 renderiza bit a bit como
             // antes da Fase 1 (k inteiro). Fora disso, formulas gerais pelo zoom.
             int kInteiro = (!suave && 120000 % zoom == 0) ? 120000 / zoom : 0;
-            foreach (var cam in cena.Camadas) if (cam.Nome != "frente") DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
+            foreach (var cam in cena.Camadas) if (!cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
             bool twos = cena.Exposicao == "twos";
             foreach (var tr in cena.Trilhas)
             {
@@ -1232,7 +1363,7 @@ namespace Motor2D
                 }
                 DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, suave, outW, outH, opacidade, cena.Sombra);
             }
-            foreach (var cam in cena.Camadas) if (cam.Nome == "frente") DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
+            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
             return bmp;
         }
         public static int OffsetCamada(int cam, int lado, int zoom, int parallax)
@@ -1561,6 +1692,9 @@ namespace Motor2D
                 // (mesmo nome) ou ajustar pivo/olhar no sidecar muda o hash e o
                 // JA_PRONTO nao devolve take velho.
                 Add(Encoding.UTF8.GetBytes("motor2d-" + MotorInfo.Versao + "\n"));
+                // hash do build: mudou o compositor e esqueceu de subir a versao, o
+                // ModuleVersionId muda mesmo assim e o JA_PRONTO nao entrega take velho
+                Add(typeof(Compositor).Module.ModuleVersionId.ToByteArray());
                 Add(File.ReadAllBytes(caminhoMd));
                 var caminhos = new SortedSet<string>();
                 foreach (var kv in ep.Acervo) caminhos.Add(kv.Value);
@@ -1894,6 +2028,7 @@ namespace Motor2D
                 }
                 tr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
             }
+            foreach (var m in macros) if (m.Tipo == "caminhar") tr.TrechosCaminhar.Add(new[] { m.Inicio, m.Fim });
             tr.Macros.Clear();
         }
         static int CosenoPermil(int num, int den)
@@ -1978,7 +2113,7 @@ namespace Motor2D
     {
         sealed class Amostra
         {
-            public int Quadro, X, Y, EscX, EscY, Rot;
+            public int Quadro, X, Y, EscX, EscY, Rot, Opacidade;
             public bool Esp;
             public string Pose;
         }
@@ -1996,9 +2131,9 @@ namespace Motor2D
             {
                 for (int f = 0; f < cena.Duracao; f += passo)
                 {
-                    int x, y, escX, escY, rot; bool esp;
-                    Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp);
-                    lista.Add(new Amostra { Quadro = f, X = x, Y = y, EscX = escX, EscY = escY, Rot = rot, Esp = esp, Pose = Avaliador.PoseEm(tr, f) });
+                    int x, y, escX, escY, rot, op; bool esp;
+                    Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out op);
+                    lista.Add(new Amostra { Quadro = f, X = x, Y = y, EscX = escX, EscY = escY, Rot = rot, Esp = esp, Opacidade = op, Pose = Avaliador.PoseEm(tr, f) });
                 }
             }
             catch { return null; } // canal sem nascimento ja virou erro na conferencia
@@ -2063,7 +2198,10 @@ namespace Motor2D
                             ep.Avisos.Add("AVISO cena " + cena.Numero + " (" + Tempo(ep, deslocGlobal + s[i0].Quadro) + "): moonwalk de " + tr.Personagem + " na pose " + s[i0].Pose + " (olhar pra " + info.Olhar + ", deslocamento de " + dx + "px entre " + s[i0].Quadro + "q e " + s[i1].Quadro + "q)");
                     }
                     int deslize = Math.Abs(dx) + Math.Abs(dy);
-                    if (durTrecho >= 48 && deslize > 40 && deslize <= 400)
+                    bool trechoDeMacro = false;
+                    foreach (var tc in tr.TrechosCaminhar)
+                        if (s[i0].Quadro < tc[1] && s[i1].Quadro > tc[0]) trechoDeMacro = true;
+                    if (!trechoDeMacro && durTrecho >= 48 && deslize > 40) // sem teto: deslize de 600px tambem avisa (C9)
                         ep.Avisos.Add("AVISO cena " + cena.Numero + " (" + Tempo(ep, deslocGlobal + s[i0].Quadro) + "): deslize de " + tr.Personagem + " na pose " + s[i0].Pose + " (" + deslize + "px em " + durTrecho + "q sem troca de pose; caminhada pede macro caminhar ou troca de pose)");
                     i0 = i1 + 1;
                 }
@@ -2095,19 +2233,40 @@ namespace Motor2D
                     }
                     if (piorTrecho > 72) parados.Add(tr.Personagem + " (" + piorTrecho + "q)");
                 }
-                // --- corte pelo quadro (camera travada zoom 1000, inicio e fim da cena)
-                if (cena.CamModo == "travada" && cena.CamZoom == 1000 && cena.CamChaves.Count == 0)
+                // --- corte pelo quadro em TODO quadro, com a camera daquele quadro
+                // (pan/zoom animados incluidos): so avisa se ficar fora do mesmo lado a
+                // cena inteira visivel; entrada deslizando nao dispara
                 {
-                    int ax0, ay0, ax1, ay1, bx0, by0, bx1, by1;
-                    Caixa(ep, s[0], out ax0, out ay0, out ax1, out ay1);
-                    Caixa(ep, s[s.Count - 1], out bx0, out by0, out bx1, out by1);
-                    var lados = new List<string>();
-                    if (ay0 < -40 && by0 < -40) lados.Add("topo (" + Math.Max(-ay0, -by0) + "px fora)");
-                    if (ax0 < -60 && bx0 < -60) lados.Add("esquerda (" + Math.Max(-ax0, -bx0) + "px fora)");
-                    if (ax1 > ep.QuadroW + 60 && bx1 > ep.QuadroW + 60) lados.Add("direita (" + (Math.Max(ax1, bx1) - ep.QuadroW) + "px fora)");
-                    if (ay1 > ep.QuadroH + 60 && by1 > ep.QuadroH + 60) lados.Add("base (" + (Math.Max(ay1, by1) - ep.QuadroH) + "px fora)");
-                    if (lados.Count > 0)
-                        ep.Avisos.Add("AVISO cena " + cena.Numero + ": " + tr.Personagem + " cortado pelo quadro a cena inteira: " + string.Join(", ", lados));
+                    bool sempreTopo = true, sempreEsq = true, sempreDir = true, sempreBase = true;
+                    int piorTopo = 0, piorEsq = 0, piorDir = 0, piorBase = 0, visiveis = 0;
+                    foreach (var a in s)
+                    {
+                        if (a.Opacidade <= 0) continue;
+                        visiveis++;
+                        int zoom = Avaliador.ZoomEm(cena, a.Quadro);
+                        int camX = Avaliador.CamX(cena, a.Quadro), camY = Avaliador.CamY(cena, a.Quadro);
+                        int bx0, by0, bx1, by1;
+                        Caixa(ep, a, out bx0, out by0, out bx1, out by1);
+                        // caixa do mundo -> tela pela janela da camera (parallax 100)
+                        int tx0 = (int)Math.Round((bx0 - camX) * (double)zoom / 1000.0);
+                        int tx1 = (int)Math.Round((bx1 - camX) * (double)zoom / 1000.0);
+                        int ty0 = (int)Math.Round((by0 - camY) * (double)zoom / 1000.0);
+                        int ty1 = (int)Math.Round((by1 - camY) * (double)zoom / 1000.0);
+                        if (ty0 >= -40) sempreTopo = false; else piorTopo = Math.Max(piorTopo, -ty0);
+                        if (tx0 >= -60) sempreEsq = false; else piorEsq = Math.Max(piorEsq, -tx0);
+                        if (tx1 <= ep.QuadroW + 60) sempreDir = false; else piorDir = Math.Max(piorDir, tx1 - ep.QuadroW);
+                        if (ty1 <= ep.QuadroH + 60) sempreBase = false; else piorBase = Math.Max(piorBase, ty1 - ep.QuadroH);
+                    }
+                    if (visiveis > 0)
+                    {
+                        var lados = new List<string>();
+                        if (sempreTopo) lados.Add("topo (" + piorTopo + "px fora)");
+                        if (sempreEsq) lados.Add("esquerda (" + piorEsq + "px fora)");
+                        if (sempreDir) lados.Add("direita (" + piorDir + "px fora)");
+                        if (sempreBase) lados.Add("base (" + piorBase + "px fora)");
+                        if (lados.Count > 0)
+                            ep.Avisos.Add("AVISO cena " + cena.Numero + ": " + tr.Personagem + " cortado pelo quadro a cena inteira: " + string.Join(", ", lados));
+                    }
                 }
             }
             if (parados.Count > 0)
@@ -2322,6 +2481,46 @@ namespace Motor2D
     //   conferencia, um olhar resolve.
     // - buracos de alfa cercados >1500px (anjos mutilados: 2457..9125 medidos;
     //   a pose boa mais furada tinha 1132)
+    // aceitos.txt na raiz do projeto: excecoes justificadas de aviso, uma por linha,
+    // formato "trecho do aviso | motivo". Sem --estrito nada muda; com --estrito,
+    // aviso sem linha correspondente (com motivo) sai com codigo 3.
+    static class Aceitos
+    {
+        public static List<Tuple<string, string>> Carregar(string diretorioProjeto)
+        {
+            var lista = new List<Tuple<string, string>>();
+            string path = Path.Combine(diretorioProjeto, "aceitos.txt");
+            if (!File.Exists(path)) return lista;
+            foreach (string linha in File.ReadAllLines(path))
+            {
+                string t = linha.Trim();
+                if (t.Length == 0 || t.StartsWith("#")) continue;
+                int barra = t.IndexOf('|');
+                if (barra < 0) continue; // sem motivo nao justifica
+                string trecho = t.Substring(0, barra).Trim();
+                string motivo = t.Substring(barra + 1).Trim();
+                if (trecho.Length > 0 && motivo.Length > 0) lista.Add(Tuple.Create(trecho, motivo));
+            }
+            return lista;
+        }
+        // imprime os avisos (anotados no modo estrito) e devolve quantos ficaram sem justificativa
+        public static int Imprimir(string diretorioProjeto, List<string> avisos, bool estrito)
+        {
+            if (!estrito) { foreach (string a in avisos) Console.WriteLine(a); return avisos.Count; }
+            var aceitos = Carregar(diretorioProjeto);
+            int sem = 0;
+            foreach (string a in avisos)
+            {
+                string motivo = null;
+                foreach (var ac in aceitos)
+                    if (a.IndexOf(ac.Item1, StringComparison.OrdinalIgnoreCase) >= 0) { motivo = ac.Item2; break; }
+                if (motivo != null) Console.WriteLine(a + " [ACEITO: " + motivo + "]");
+                else { Console.WriteLine(a + " [SEM JUSTIFICATIVA]"); sem++; }
+            }
+            return sem;
+        }
+    }
+
     static class Validador
     {
         public static List<string> Analisar(Episodio ep)
@@ -2388,8 +2587,11 @@ namespace Motor2D
                     }
                 }
                 int buracos = Recorte.Buracos(img);
-                if (buracos > 1500)
-                    avisos.Add("AVISO recorte " + nomes + ": " + buracos + "px de buracos de alfa dentro da figura (recorte comeu pedacos da pintura)");
+                // limite proporcional a area opaca (0,6%, piso 600px): pose pequena nao
+                // ganha folga de 1500px e pose grande nao e barrada por vao legitimo
+                int limiteBuracos = Math.Max(600, opacos * 6 / 1000);
+                if (buracos > limiteBuracos)
+                    avisos.Add("AVISO recorte " + nomes + ": " + buracos + "px de buracos de alfa dentro da figura (limite proporcional " + limiteBuracos + "px = 0,6% da area opaca " + opacos + "px; recorte comeu pedacos da pintura)");
                 if (info.Postura != null)
                 {
                     int horiz, vert;
@@ -2432,15 +2634,20 @@ namespace Motor2D
             v.Sort();
             return v[v.Count / 2];
         }
-        public static int Executar(string caminhoMd)
+        public static int Executar(string caminhoMd, bool estrito = false)
         {
             var ep = Carregador.Carregar(caminhoMd);
             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
             if (ep.Erros.Count > 0) { Console.WriteLine("VALIDACAO_FALHOU (projeto nao carrega)"); return 2; }
             var avisos = Analisar(ep);
-            foreach (string a in avisos) Console.WriteLine(a);
+            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, avisos, estrito);
             int semPostura = 0;
             foreach (var kv in ep.Poses) if (kv.Value.Postura == null) semPostura++;
+            if (estrito && semJustificativa > 0)
+            {
+                Console.WriteLine("VALIDACAO_ESTRITA_FALHOU poses=" + ep.Poses.Count + " avisos=" + avisos.Count + " semJustificativa=" + semJustificativa + " (registre em aceitos.txt: trecho do aviso | motivo)");
+                return 3;
+            }
             Console.WriteLine("VALIDACAO_OK poses=" + ep.Poses.Count + " avisos=" + avisos.Count + " semPostura=" + semPostura + " (pose sem postura nao entra na linha reta nem no grupo de irmas por postura)");
             return 0;
         }
@@ -2693,6 +2900,15 @@ namespace Motor2D
             int centroUltimo = (juntos[juntos.Count - 1][0] + juntos[juntos.Count - 1][1]) / 2;
             return (centroPrimeiro + centroUltimo) / 2;
         }
+        // Y estimado nas poses em pe: sola = linha mais baixa do alfa opaco.
+        // Sentado/ajoelhado/busto mantem o Y (a base nao e o pe).
+        public static int EstimarPivoY(Bitmap img, string postura, int yAtual)
+        {
+            if (postura != "em-pe") return yAtual;
+            int minX, minY, maxX, maxY, opacos;
+            Recorte.CaixaOpaca(img, out minX, out minY, out maxX, out maxY, out opacos);
+            return opacos == 0 ? yAtual : maxY;
+        }
         public static int Executar(string caminhoMd, string saida)
         {
             var ep = Carregador.Carregar(caminhoMd);
@@ -2701,14 +2917,15 @@ namespace Motor2D
             var relatorio = new StringBuilder();
             relatorio.AppendLine("# Recalculo de pivos anatomicos - relatorio");
             relatorio.AppendLine();
-            relatorio.AppendLine("Pivo x estimado como ponto medio entre os pes (aglomerados de sola nas linhas inferiores do alfa); pivo y mantido. Sidecars novos nesta pasta; projeto nao foi tocado.");
+            relatorio.AppendLine("Pivo x estimado como ponto medio entre os pes (aglomerados de sola nas linhas inferiores do alfa); pivo y estimado na sola nas poses em-pe. Objetos (dobradicas) e pivoManual: true nao sao movidos. Sidecars novos nesta pasta; projeto nao foi tocado.");
             relatorio.AppendLine();
-            relatorio.AppendLine("| pose | pivo x antigo | pivo x novo | delta |");
-            relatorio.AppendLine("|---|---:|---:|---:|");
+            relatorio.AppendLine("| pose | pivo antigo | pivo novo | delta x | delta y |");
+            relatorio.AppendLine("|---|---|---|---:|---:|");
+            // objetos fora: pivo de prop e dobradica escolhida (porta gira pelo x=0),
+            // nao ponto medio entre pes. So elenco entra no recalculo.
             var cadastros = new List<Tuple<string, string>>();
             foreach (string person in ep.Elenco) cadastros.Add(Tuple.Create(person, "personagens"));
-            foreach (string obj in ep.Objetos) cadastros.Add(Tuple.Create(obj, "objetos"));
-            int movidos = 0, maiorDelta = 0;
+            int movidos = 0, maiorDelta = 0, puladosManual = 0;
             foreach (var cadastro in cadastros)
             {
                 string rel = cadastro.Item2 + "/" + cadastro.Item1 + "/" + cadastro.Item1 + ".poses.json";
@@ -2724,15 +2941,24 @@ namespace Motor2D
                     string nome = (string)obj["nome"];
                     PoseInfo info;
                     if (nome == null || !ep.Poses.TryGetValue(nome, out info)) continue;
+                    if (info.PivoManual)
+                    {
+                        puladosManual++;
+                        relatorio.AppendLine("| " + nome + " | " + info.PivoX + "," + info.PivoY + " | (pivoManual, nao move) | 0 | 0 |");
+                        Console.WriteLine(nome + ": pivoManual, nao move (" + info.PivoX + "," + info.PivoY + ")");
+                        continue;
+                    }
                     int novo = EstimarPivoX(info.Img);
+                    int novoY = EstimarPivoY(info.Img, info.Postura, info.PivoY);
                     int delta = novo - info.PivoX;
-                    if (delta != 0) movidos++;
-                    maiorDelta = Math.Max(maiorDelta, Math.Abs(delta));
-                    relatorio.AppendLine("| " + nome + " | " + info.PivoX + " | " + novo + " | " + (delta >= 0 ? "+" : "") + delta + " |");
-                    Console.WriteLine(nome + ": pivo x " + info.PivoX + " -> " + novo + " (" + (delta >= 0 ? "+" : "") + delta + ")");
+                    int deltaY = novoY - info.PivoY;
+                    if (delta != 0 || deltaY != 0) movidos++;
+                    maiorDelta = Math.Max(maiorDelta, Math.Max(Math.Abs(delta), Math.Abs(deltaY)));
+                    relatorio.AppendLine("| " + nome + " | " + info.PivoX + "," + info.PivoY + " | " + novo + "," + novoY + " | " + (delta >= 0 ? "+" : "") + delta + " | " + (deltaY >= 0 ? "+" : "") + deltaY + " |");
+                    Console.WriteLine(nome + ": pivo " + info.PivoX + "," + info.PivoY + " -> " + novo + "," + novoY);
                     var piv = obj["pivo"] as JsonObject;
                     if (piv == null) { piv = new JsonObject(); obj["pivo"] = piv; }
-                    piv["x"] = novo;
+                    piv["x"] = novo; piv["y"] = novoY;
                 }
                 string destino = Path.Combine(saida, rel.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(destino));
@@ -2740,7 +2966,7 @@ namespace Motor2D
             }
             Directory.CreateDirectory(saida);
             File.WriteAllText(Path.Combine(saida, "relatorio-pivos.md"), relatorio.ToString());
-            Console.WriteLine("PIVOS_OK movidos=" + movidos + " maiorDelta=" + maiorDelta + "px saida=" + saida);
+            Console.WriteLine("PIVOS_OK movidos=" + movidos + " maiorDelta=" + maiorDelta + "px puladosManual=" + puladosManual + " objetosPulados=" + ep.Objetos.Count + " saida=" + saida);
             return 0;
         }
     }
@@ -2797,7 +3023,7 @@ namespace Motor2D
                 sb.AppendLine("### Camadas");
                 sb.AppendLine();
                 foreach (var cam in cena.Camadas)
-                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax + (cam.Espelho ? " espelho sim" : ""));
+                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax + (cam.Espelho ? " espelho sim" : "") + (cam.Plano != null ? " plano " + cam.Plano : ""));
                 sb.AppendLine();
                 sb.AppendLine("### Camera");
                 sb.AppendLine();

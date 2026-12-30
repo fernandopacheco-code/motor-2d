@@ -41,6 +41,7 @@ namespace Motor2DEditor
                     var piv = obj["pivo"] as JsonObject;
                     if (piv == null) { piv = new JsonObject(); obj["pivo"] = piv; }
                     piv["x"] = x; piv["y"] = y;
+                    obj["pivoManual"] = true; // clicado a mao: recalcular-pivos nao move
                     achou = true;
                 }
             }

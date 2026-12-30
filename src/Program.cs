@@ -151,11 +151,19 @@ namespace Motor2D
                     case "gerar-fixture": return Fixture.Gerar(args[1]);
                     case "conferir":
                         {
+                            bool estrito = false;
+                            for (int i = 2; i < args.Length; i++) if (args[i] == "--estrito") estrito = true;
                             var ep = Carregador.Carregar(ResolverMd(args[1]));
-                            foreach (string a in ep.Avisos) Console.WriteLine(a);
+                            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, ep.Avisos, estrito);
                             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
-                            Console.WriteLine(ep.Erros.Count == 0 ? "CONFERENCIA_OK" : "CONFERENCIA_FALHOU");
-                            return ep.Erros.Count == 0 ? 0 : 2;
+                            if (ep.Erros.Count > 0) { Console.WriteLine("CONFERENCIA_FALHOU"); return 2; }
+                            if (estrito && semJustificativa > 0)
+                            {
+                                Console.WriteLine("CONFERENCIA_ESTRITA_FALHOU avisosSemJustificativa=" + semJustificativa + " (registre em aceitos.txt: trecho do aviso | motivo)");
+                                return 3;
+                            }
+                            Console.WriteLine("CONFERENCIA_OK");
+                            return 0;
                         }
                     case "expandir":
                         {
@@ -170,7 +178,12 @@ namespace Motor2D
                             Console.Write(EscritorCanonico.Escrever(ep, titulo));
                             return 0;
                         }
-                    case "validar-poses": return Validador.Executar(ResolverMd(args[1]));
+                    case "validar-poses":
+                        {
+                            bool estrito = false;
+                            for (int i = 2; i < args.Length; i++) if (args[i] == "--estrito") estrito = true;
+                            return Validador.Executar(ResolverMd(args[1]), estrito);
+                        }
                     case "limpar-recortes":
                         {
                             string saida = OpcaoSaida(args);

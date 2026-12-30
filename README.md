@@ -133,7 +133,37 @@ sem z-sort automático):
   inteiro por uma pintura de outro tamanho
 - **cache do take (JA_PRONTO) versionado**: a chave inclui a versão
   do motor, o roteiro e o conteúdo dos PNGs e sidecars referenciados;
-  alterar 1 pixel ou um campo do sidecar força re-render
+  alterar 1 pixel ou um campo do sidecar força re-render. A chave
+  também inclui o `ModuleVersionId` do build: recompilar com código
+  novo invalida o take mesmo sem subir o número da versão
+- **falsos verdes fechados (Bloco 1 da Etapa 4)**: a conferência
+  recusa crossfade maior que a cena seguinte, transição na última
+  cena, duas trilhas do mesmo nome (clone), chave repetida no
+  acervo, pose apontando para a pasta de outro personagem
+  (identidade trocada) e fundo descoberto dentro da janela da
+  câmera (área transparente que viraria preto no MP4, checada na
+  composição das camadas). Camada ganha `plano frente|fundo`
+  (`primeiro_plano`/`frente` desenham depois dos personagens por
+  padrão). O medidor avisa deslize sem teto de distância (600px
+  também avisa; trecho de macro `caminhar` é isento), personagem
+  cortado pelo quadro a cena inteira com câmera animada e pivô no
+  meio do corpo (objeto/dobradiça isento)
+- **`--estrito` + `aceitos.txt`**: `conferir --estrito` e
+  `validar-poses --estrito` saem com código 3 quando há aviso sem
+  justificativa registrada no `aceitos.txt` do projeto
+  (`trecho do aviso | motivo`, uma exceção por linha). Sem a flag,
+  nada muda. O limite de buracos de alfa do validador é
+  proporcional à área opaca (0,6%, piso de 600px)
+- **pivô respeita dobradiça**: `recalcular-pivos` pula objetos e
+  poses com `"pivoManual": true` no sidecar (o editor grava esse
+  campo ao marcar o pivô clicando) e estima o Y na sola nas poses
+  em pé
+- **editor não apaga trabalho**: salvar é recusado com roteiro em
+  erro de conferência, a cópia anterior ganha timestamp
+  (`episodio.md.20261230-203000.bak`, nunca sobrescrita),
+  Conferir/Renderizar perguntam antes de salvar alterações, arrastar
+  durante a fala não grava a pose de boca no marco e marco em
+  quadro ímpar em *twos* arredonda para o par
 
 Regras duras do motor:
 
@@ -163,7 +193,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 36 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 44 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
@@ -182,9 +212,9 @@ e os roteiros.
 ## Uso
 
 ```
-Motor2D conferir episodio.md
+Motor2D conferir episodio.md [--estrito]
 Motor2D expandir episodio.md
-Motor2D validar-poses projeto
+Motor2D validar-poses projeto [--estrito]
 Motor2D limpar-recortes projeto --saida limpeza-prova
 Motor2D recalcular-pivos projeto --saida pivos-prova
 Motor2D extrair-folha folha.png --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam

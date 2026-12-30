@@ -17,8 +17,8 @@
 - CRITERIO 13-previa: PASSOU - PNG 576x1024; ffprobe previa: 576x1024, 48 quadros
 - CRITERIO 14-zoom-personagem: PASSOU - largura do personagem: zoom 1000 = 107px, zoom 2000 = 214px (esperado ~2x); pixels vermelhos 22791 -> 91378
 - CRITERIO 15-conferencia-canal: PASSOU - sem escala no quadro 0 -> conferir 2 ("sem escala no quadro 0": True); sem rotacao no quadro 0 -> conferir 2 ("sem rotacao no quadro 0": True)
-- CRITERIO 16-ffmpeg: PASSOU - Achar("ffmpeg") = C:\Users\nando\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe; PATH separado por Path.PathSeparator e nomes com e sem .exe (Linux/macOS/Windows)
-- CRITERIO 17-zoom-animado: PASSOU - chaves zoom 1000->2000 em 48q: largura do personagem 107px -> 214px (esperado ~2x); pixels vermelhos 22791 -> 91378; ZoomEm no quadro 24 = 1500 (meio do caminho)
+- CRITERIO 16-ffmpeg: PASSOU - Achar("ffmpeg") = /usr/bin/ffmpeg; PATH separado por Path.PathSeparator e nomes com e sem .exe (Linux/macOS/Windows)
+- CRITERIO 17-zoom-animado: PASSOU - chaves zoom 1000->2000 em 48q: largura do personagem 107px -> 214px (esperado ~2x); pixels vermelhos 22791 -> 91378; ZoomEm no quadro 24 = 1333 (meio do caminho: a janela interpola linear, entao 1333)
 - CRITERIO 18-camera-ones: PASSOU - pan 0->46 em 46q (cena twos): CamX quadros 0/1/2 = 0/1/2 (anda no impar); personagem x = 200/200/202 (segura no impar, anda no par); quadros 0 e 1 diferem na tela: True
 - CRITERIO 19-amostragem-suave: PASSOU - borda preto/branco com zoom 1400: pixel (741,960) vizinho = 0, suave = 37 (intermediario, bilinear); interior suave (100,960) = 0 e (900,960) = 255 (sem borrar o miolo)
 - CRITERIO 20-prop-rotacao: PASSOU - porta (vermelho em cima, azul embaixo, pivo central 100,200) rotacao 180: acima do pivo azul = True, abaixo vermelho = True (de cabeca pra baixo em volta do pivo); rotacao 0: acima vermelho = True, abaixo azul = True
@@ -26,5 +26,25 @@
 - CRITERIO 22-escala-xy: PASSOU - escala-y 100->50 no quadro 24: largura 200px -> 200px (igual); altura 400px -> 200px (metade); pe no pivo y=1500 -> y=1500 (ancorado)
 - CRITERIO 23-camada-espelho: PASSOU - bloco branco em x100..109: camada espelhada pixel (105,960)=0 e (975,960)=255 (invertido); sem espelho (105,960)=255 e (975,960)=0
 - CRITERIO 24-corte-pes-cravados: PASSOU - corte seco pose A->B no quadro 24 (pivos 70 e 130, centro da caixa 100): corpo x 490..589 -> 490..589; base dos pes y=1500 -> y=1500; pixel dos pes (539,1500) -> (539,1500); cajado verde x 590..659 -> 420..489 (trocou de lado, pes nao)
+- CRITERIO 25-macro-caminhar: PASSOU - caminhar 0q..48q de 120 ate 540, 4 passos, poses a/b: x 120 -> 540; bob medido 4px (1,2% de 400px = 4,8); trocas de pose 4 (teste:a,teste:b,teste:a,teste:b); inclinacao -1..1 graus; conferencia ok
+- CRITERIO 26-macro-compoe: PASSOU - caminhada com keyframes de escala 100->60 (perspectiva): escala-y final 600 permil (a do keyframe, sem briga), x final 540, rotacao base 5 + inclinacao do passo = 4..6; respirar sobre rotacao 7: escala-y oscila 1000..1005 permil (0,5%), rotacao segue 7
+- CRITERIO 27-avisos-movimento: PASSOU - cena ruim: moonwalk=True, salto=True, slideshow=True, escala=True, z-index=True; cena limpa (macro caminhar a favor do olhar, escalas sãs, ordem certa) sem nenhum aviso=True; total de avisos=6
+- CRITERIO 28-validador-recorte: PASSOU - fragmento meio-corpo acusado por irmas=True e por linha reta=True; ajoelhado (postura propria, base irregular) sem aviso=True; avisos=3
+- CRITERIO 29-limpeza-ilha: PASSOU - ilha bege entre pernas escuras removida (restante 0px de 9600); mancha creme cercada por tecido claro preservada (8000px de 8000); removidos=9400
+- CRITERIO 30-pivo-anatomico: PASSOU - pes em x50..89 e x200..239 (centros 69 e 219): pivo estimado x=144 (ponto medio 144)
+- CRITERIO 31-ja-pronto-versionado: PASSOU - sem alteracao reaproveita=True; 1 pixel alterado no PNG invalida=True; campo do sidecar alterado invalida=True; versao antiga do motor invalida=True
+- CRITERIO 32-expandir: PASSOU - expandir saiu 0, sem linha de macro=True; roteiro expandido confere=True
+- CRITERIO 33-validador-borda-folha: PASSOU - base da folha acusada mesmo com padding no PNG=True; topo acusado=True; pose com margem sem aviso=True; avisos=3
+- CRITERIO 34-opacidade-sombra: PASSOU - erros= fade opacidade 0->100 em 24q: vermelho centro 0q=32 (fundo), 12q=111 (meio), 24q=192 (cheio); sombra assada com sombra:sim=25 (escurece), com sombra:nao=32 (fundo puro)
+- CRITERIO 35-extrator-folha: PASSOU - extrair-folha saiu 0; PNG = retangulo + 2*pad(6)=True; hashPng bate=True; pivo entre os pes na sola=True
+- CRITERIO 36-render-paralelo: PASSOU - serial 3345ms x paralelo 3916ms (grau padrao nucleos-2); PNG identicos 48/48
+- CRITERIO 37-falsos-verdes-conferir: PASSOU - crossfade maior que cena seguinte=True; fade na ultima cena=True; duas trilhas mesmo nome=True; acervo repetido=True; acervo de outro personagem=True; primeiro_plano plano fundo=True (todos erro, antes passavam)
+- CRITERIO 38-alfa-base-e-frente: PASSOU - base com buraco transparente na janela vira erro=True; primeiro_plano sem plano declarado desenha sobre o personagem (verde no centro=192, esperado 192)
+- CRITERIO 39-deslize-e-fora-quadro: PASSOU - deslize de 600px em 94q avisado=True (teto de 400 removido); personagem fora do quadro a cena inteira com camera pan avisado=True
+- CRITERIO 40-pivo-meio-corpo: PASSOU - personagem com pivo 299px acima da base do alfa avisado=True; porta (objeto, pivo central) sem aviso=True
+- CRITERIO 41-estrito-aceitos: PASSOU - conferir normal=0, --estrito sem justificativa=3 (3), com aceitos.txt=0; validar-poses --estrito=3 (3), justificado=0
+- CRITERIO 42-hash-build-cache: PASSOU - hash com ModuleVersionId difere da formula sem build=True (recompilar com codigo novo invalida o take); segundo render identico devolve JA_PRONTO=True
+- CRITERIO 43-pivos-dobradica-manual: PASSOU - porta (objeto, pivo x=0) nao entra no recalculo=True; teste:a pivo 10,300 -> 99,399 (x entre pes, y na sola); teste:b pivoManual intacto=True
+- CRITERIO 44-buracos-proporcional: PASSOU - pose pequena (39000px opacos, buraco 1000px > limite 600) acusada=True (limite fixo 1500 deixava passar); pose grande (478000px, buraco 2000px < limite 2868) sem aviso=True
 
 RESULTADO: prova verde, todos os criterios passaram.
