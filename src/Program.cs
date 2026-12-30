@@ -143,7 +143,7 @@ namespace Motor2D
         }
         static int Main(string[] args)
         {
-            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|expandir|validar-poses|limpar-recortes|recalcular-pivos|render|testar ..."); return 1; }
+            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|expandir|validar-poses|limpar-recortes|recalcular-pivos|extrair-folha|render|quadro|prancha|testar ..."); return 1; }
             try
             {
                 switch (args[0])
@@ -183,11 +183,12 @@ namespace Motor2D
                             if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio (sidecars novos vao pra pasta paralela)"); return 1; }
                             return Pivos.Executar(ResolverMd(args[1]), saida);
                         }
+                    case "extrair-folha": return Extrator.Executar(args);
                     case "render":
                         {
                             string md = ResolverMd(args[1]), saida = null;
-                            int largura = 1080, altura = 1920, atraso = 0, crf = 18;
-                            bool retomar = false;
+                            int largura = 1080, altura = 1920, atraso = 0, crf = 18, paralelismo = 0;
+                            bool retomar = false, semLimite = false;
                             for (int i = 2; i < args.Length; i++)
                             {
                                 if (args[i] == "--saida") saida = args[++i];
@@ -196,9 +197,12 @@ namespace Motor2D
                                 else if (args[i] == "--atraso-ms") atraso = int.Parse(args[++i]);
                                 else if (args[i] == "--crf") crf = int.Parse(args[++i]);
                                 else if (args[i] == "--retomar") retomar = true;
+                                else if (args[i] == "--sem-limite") semLimite = true;
+                                else if (args[i] == "--serial") paralelismo = 1;
+                                else if (args[i] == "--paralelo") paralelismo = int.Parse(args[++i]);
                             }
                             if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio"); return 1; }
-                            return Render.Executar(md, saida, largura, altura, retomar, atraso, crf);
+                            return Render.Executar(md, saida, largura, altura, retomar, atraso, crf, semLimite, paralelismo);
                         }
                     case "quadro":
                         {

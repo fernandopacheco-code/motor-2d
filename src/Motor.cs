@@ -34,7 +34,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.2.0";
+        public const string Versao = "2.3.0";
     }
 
     // ============================== BITMAP ==============================
@@ -294,6 +294,12 @@ namespace Motor2D
         public string Postura; // em-pe | sentado | ajoelhado | busto
         public string Folha;   // caminho relativo ao projeto, pra cor de fundo e borda da folha
         public int RetX, RetY, RetW, RetH;
+        // extrator versionado (Etapa 4/A2): pad declarado e hash do PNG.
+        // Com pad, retangulo = caixa da figura na folha (sem padding),
+        // PNG = retangulo + 2*pad e pivo em coordenadas do PNG.
+        // Ausente = sidecar legado (retangulo ja inclui o padding).
+        public int Pad = -1;
+        public string HashPng;
     }
     sealed class Episodio
     {
@@ -777,7 +783,13 @@ namespace Motor2D
                                 if (info.Postura != "em-pe" && info.Postura != "sentado" && info.Postura != "ajoelhado" && info.Postura != "busto")
                                     ep.Erros.Add("postura invalida no sidecar (" + nome + "): " + info.Postura + " (use em-pe, sentado, ajoelhado ou busto)");
                             }
-                            if (info.PivoX < 0 || info.PivoX >= info.RetW || info.PivoY < 0 || info.PivoY >= info.RetH)
+                            if (ent.TryGetProperty("pad", out campo) && campo.ValueKind == JsonValueKind.Number)
+                                info.Pad = campo.GetInt32();
+                            if (ent.TryGetProperty("hashPng", out campo) && campo.ValueKind == JsonValueKind.String)
+                                info.HashPng = campo.GetString();
+                            int limPivoX = info.RetW + (info.Pad > 0 ? 2 * info.Pad : 0);
+                            int limPivoY = info.RetH + (info.Pad > 0 ? 2 * info.Pad : 0);
+                            if (info.PivoX < 0 || info.PivoX >= limPivoX || info.PivoY < 0 || info.PivoY >= limPivoY)
                                 ep.Erros.Add("pivo fora do retangulo: " + nome);
                             mapa[nome] = info;
                         }
@@ -800,6 +812,17 @@ namespace Motor2D
                 if (sidecars.TryGetValue(person, out mapa) && mapa.TryGetValue(nome, out info))
                 {
                     info.Arquivo = kv.Value; info.Img = img;
+                    if (info.Pad >= 0 && (img.W != info.RetW + 2 * info.Pad || img.H != info.RetH + 2 * info.Pad))
+                        ep.Erros.Add("pose " + nome + ": PNG " + img.W + "x" + img.H + " != retangulo " + info.RetW + "x" + info.RetH + " + 2*pad " + info.Pad);
+                    if (info.HashPng != null)
+                    {
+                        string absPng = Path.Combine(ep.Diretorio, kv.Value.Replace('/', Path.DirectorySeparatorChar));
+                        string hashAtual;
+                        using (var sha = SHA256.Create())
+                            hashAtual = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(absPng))).Replace("-", "").ToLowerInvariant();
+                        if (hashAtual != info.HashPng.ToLowerInvariant())
+                            ep.Erros.Add("pose " + nome + ": hashPng do sidecar nao bate com o PNG (asset trocado sem reextrair?)");
+                    }
                     ep.Poses[nome] = info;
                 }
                 else ep.Erros.Add("pose sem entrada no sidecar (sem pivo): " + nome);
@@ -816,6 +839,11 @@ namespace Motor2D
                 deslocGlobal += cena.Duracao;
                 if (cena.TransicaoTipo == "crossfade") deslocGlobal -= cena.TransicaoQuadros;
             }
+        }
+        static bool TemVarianteBoca(Episodio ep, string personagem, string sufixo)
+        {
+            foreach (string k in ep.Acervo.Keys) if (k.StartsWith(personagem + ":") && k.EndsWith(sufixo)) return true;
+            return false;
         }
         static bool TemPropriedade(JsonElement el, string nome)
         {
@@ -916,9 +944,9 @@ namespace Motor2D
                     if (twos && m.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": marca de boca em quadro impar (twos)");
                     if (m.Aberta) temAberta = true; else temFechada = true;
                 }
-                if (temAberta && !ep.Acervo.ContainsKey(fa.Personagem + ":boca-aberta"))
+                if (temAberta && !ep.Acervo.ContainsKey(fa.Personagem + ":boca-aberta") && !TemVarianteBoca(ep, fa.Personagem, "+boca-aberta"))
                     ep.Avisos.Add("AVISO cena " + cena.Numero + ": pose " + fa.Personagem + ":boca-aberta ausente no acervo; o corpo continua na pose da trilha");
-                if (temFechada && !ep.Acervo.ContainsKey(fa.Personagem + ":boca-fechada"))
+                if (temFechada && !ep.Acervo.ContainsKey(fa.Personagem + ":boca-fechada") && !TemVarianteBoca(ep, fa.Personagem, "+boca-fechada"))
                     ep.Avisos.Add("AVISO cena " + cena.Numero + ": pose " + fa.Personagem + ":boca-fechada ausente no acervo; o corpo continua na pose da trilha");
             }
             // Cobertura da camera: a janela lida tem de caber no PNG de cada camada, em todo quadro.
@@ -935,7 +963,7 @@ namespace Motor2D
                 {
                     Bitmap b = BitmapDe(ep, cam.Caminho);
                     if (b == null) continue;
-                    int qx0 = cx * cam.Parallax / 100, qy0 = cy * cam.Parallax / 100;
+                    int qx0 = Compositor.OffsetCamada(cx, ep.QuadroW, zoom, cam.Parallax), qy0 = Compositor.OffsetCamada(cy, ep.QuadroH, zoom, cam.Parallax);
                     int minX, maxX, minY, maxY;
                     if (!suave)
                     {
@@ -985,7 +1013,8 @@ namespace Motor2D
         public static int ZoomEm(Cena c, int f)
         {
             if (c.CamChaves.Count == 0) return c.CamZoom;
-            return Segmento(c, f, k => k.TemZoom ? k.Zoom : c.CamZoom);
+            int inv = Segmento(c, f, k => (int)Math.Round(1000000000.0 / (k.TemZoom ? k.Zoom : c.CamZoom)));
+            return (int)Math.Round(1000000000.0 / inv);
         }
 
         sealed class Canal
@@ -1042,7 +1071,8 @@ namespace Motor2D
             rot = EvalCanal(tr, f, CanalRot, twos);
             esp = EspelhoEm(tr, f);
             bool temOp = false; foreach (var ch in tr.Chaves) if (ch.TemOpacidade) { temOp = true; break; }
-            opacidade = temOp ? EvalCanal(tr, f, CanalOp, false) : 100; // fade em ones, poses em twos
+            bool nasceu = false; foreach (var ch in tr.Chaves) if (ch.TemOpacidade && ch.Quadro <= f) { nasceu = true; break; }
+            opacidade = temOp && nasceu ? EvalCanal(tr, f, CanalOp, false) : 100; // fade em ones, poses em twos
             if (opacidade < 0) opacidade = 0; if (opacidade > 100) opacidade = 100;
         }
         // pose efetiva com a boca aplicada (pintura inteira troca; sem a pose, o corpo continua)
@@ -1056,8 +1086,12 @@ namespace Motor2D
                 bool? aberta = null;
                 foreach (var m in fa.Marcas) if (m.Quadro <= f) aberta = m.Aberta;
                 if (aberta == null) continue;
-                string quer = tr.Personagem + (aberta.Value ? ":boca-aberta" : ":boca-fechada");
-                if (ep.Poses.ContainsKey(quer)) pose = quer;
+                string sufixo = aberta.Value ? "boca-aberta" : "boca-fechada";
+                PoseInfo atual, gen;
+                if (ep.Poses.ContainsKey(pose + "+" + sufixo)) pose = pose + "+" + sufixo;
+                else if (ep.Poses.TryGetValue(pose, out atual) && ep.Poses.TryGetValue(tr.Personagem + ":" + sufixo, out gen)
+                         && atual.Img.W == gen.Img.W && atual.Img.H == gen.Img.H && atual.PivoX == gen.PivoX && atual.PivoY == gen.PivoY)
+                    pose = gen.Nome;
             }
             return pose;
         }
@@ -1201,12 +1235,17 @@ namespace Motor2D
             foreach (var cam in cena.Camadas) if (cam.Nome == "frente") DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
             return bmp;
         }
+        public static int OffsetCamada(int cam, int lado, int zoom, int parallax)
+        {
+            int janela = (int)Math.Round(lado * 1000.0 / zoom);
+            return (cam * parallax + (lado - janela) / 2 * (100 - parallax)) / 100;
+        }
         static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, bool suave, int outW, int outH)
         {
             string abs = Path.Combine(ep.Diretorio, cam.Caminho.Replace('/', Path.DirectorySeparatorChar));
             Bitmap src;
             if (!ep.Bitmaps.TryGetValue(abs, out src) || src == null) return;
-            int offX = camX * cam.Parallax / 100, offY = camY * cam.Parallax / 100;
+            int offX = OffsetCamada(camX, ep.QuadroW, zoom, cam.Parallax), offY = OffsetCamada(camY, ep.QuadroH, zoom, cam.Parallax);
             if (!suave)
             {
                 int[] colQx = new int[outW];
@@ -1429,7 +1468,7 @@ namespace Motor2D
         {
             public uint ControlFlags; public uint CpuRate;
         }
-        public static string Aplicar()
+        public static string Aplicar(bool semLimiteCpu = false)
         {
             var notas = new List<string>();
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; notas.Add("prioridade=BelowNormal"); }
@@ -1446,14 +1485,18 @@ namespace Motor2D
                 Marshal.StructureToPtr(ext, p, false);
                 bool okExt = SetInformationJobObject(job, 9 /*ExtendedLimitInformation*/, p, (uint)len);
                 Marshal.FreeHGlobal(p);
-                var cpu = new JOBOBJECT_CPU_RATE_CONTROL_INFORMATION { ControlFlags = 0x00000001 | 0x00000004 /*ENABLE|HARD_CAP*/, CpuRate = 50 * 100 };
-                int len2 = Marshal.SizeOf(cpu);
-                IntPtr p2 = Marshal.AllocHGlobal(len2);
-                Marshal.StructureToPtr(cpu, p2, false);
-                bool okCpu = SetInformationJobObject(job, 15 /*CpuRateControlInformation*/, p2, (uint)len2);
-                Marshal.FreeHGlobal(p2);
+                bool okCpu = true;
+                if (!semLimiteCpu)
+                {
+                    var cpu = new JOBOBJECT_CPU_RATE_CONTROL_INFORMATION { ControlFlags = 0x00000001 | 0x00000004 /*ENABLE|HARD_CAP*/, CpuRate = 50 * 100 };
+                    int len2 = Marshal.SizeOf(cpu);
+                    IntPtr p2 = Marshal.AllocHGlobal(len2);
+                    Marshal.StructureToPtr(cpu, p2, false);
+                    okCpu = SetInformationJobObject(job, 15 /*CpuRateControlInformation*/, p2, (uint)len2);
+                    Marshal.FreeHGlobal(p2);
+                }
                 bool okAssign = AssignProcessToJobObject(job, Process.GetCurrentProcess().Handle);
-                notas.Add("jobObject(killOnClose+mem2048MB=" + okExt + ", cpu50%=" + okCpu + ", atribuido=" + okAssign + ")");
+                notas.Add("jobObject(killOnClose+mem2048MB=" + okExt + ", cpu=" + (semLimiteCpu ? "sem-limite" : "50%=" + okCpu) + ", atribuido=" + okAssign + ")");
                 // o handle do job fica aberto de proposito: fechar a janela/processo encerra o job
             }
             catch (Exception ex) { notas.Add("jobObject FALHOU: " + ex.Message); }
@@ -1575,7 +1618,7 @@ namespace Motor2D
             return n;
         }
         // retorno: 0 ok, 2 conferencia, 3 interrompido sem --retomar, 4 encode
-        public static int Executar(string caminhoMd, string saida, int largura, int altura, bool retomar, int atrasoMs, int crf)
+        public static int Executar(string caminhoMd, string saida, int largura, int altura, bool retomar, int atrasoMs, int crf, bool semLimiteCpu = false, int paralelismo = 0)
         {
             var ep = Carregador.Carregar(caminhoMd);
             foreach (string a in ep.Avisos) Console.WriteLine(a);
@@ -1584,7 +1627,7 @@ namespace Motor2D
                 foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
                 return 2;
             }
-            string limites = Limites.Aplicar();
+            string limites = Limites.Aplicar(semLimiteCpu);
             Console.WriteLine("LIMITES: " + limites);
             var plano = Plano.MontarComTransicoes(ep);
             string hash = HashDoEpisodio(ep, caminhoMd);
@@ -1614,19 +1657,45 @@ namespace Motor2D
             }
             var estado = new Estado { estado = "renderizando", versaoMotor = MotorInfo.Versao, hash = hash, quadrosTotal = plano.Count, largura = largura, altura = altura, crf = crf };
             SalvarEstado(saida, estado);
-            for (int i = comecarDe; i < plano.Count; i++)
+            // Render paralelo (A10): cada quadro e funcao pura do numero, entao
+            // computa em paralelo em lotes e GRAVA em ordem. O lote preserva a
+            // semantica de retomada (prefixo contiguo de PNG validos) e limita
+            // a memoria; a saida e bit a bit a do render serial.
+            int grau = paralelismo > 0 ? paralelismo : Math.Max(1, Environment.ProcessorCount - 2);
+            Console.WriteLine("RENDER_MODO: " + (grau <= 1 ? "serial" : "paralelo grau=" + grau) + (semLimiteCpu ? " sem-limite-cpu" : ""));
+            int lote = Math.Max(1, grau * 2);
+            for (int inicio = comecarDe; inicio < plano.Count; inicio += lote)
             {
-                var bmp = Compositor.RenderItem(ep, plano[i], largura, altura);
-                byte[] bytes = Png.Encode(bmp);
-                string parcial = Path.Combine(dirQuadros, (i + 1).ToString("D6") + ".png.partial");
-                string final = Path.Combine(dirQuadros, (i + 1).ToString("D6") + ".png");
-                File.WriteAllBytes(parcial, bytes);
-                // confere IHDR e IEND antes de renomear
-                var tipos = Png.ChunkTypes(bytes);
-                if (tipos.Count < 2 || tipos[0] != "IHDR" || tipos[tipos.Count - 1] != "IEND") throw new Exception("PNG gerado sem IHDR/IEND no quadro " + (i + 1));
-                if (File.Exists(final)) File.Delete(final);
-                File.Move(parcial, final);
-                if (atrasoMs > 0) Thread.Sleep(atrasoMs);
+                int fim = Math.Min(plano.Count, inicio + lote);
+                var bytesLote = new byte[fim - inicio][];
+                if (grau <= 1)
+                {
+                    for (int i = inicio; i < fim; i++)
+                    {
+                        bytesLote[i - inicio] = Png.Encode(Compositor.RenderItem(ep, plano[i], largura, altura));
+                        if (atrasoMs > 0) Thread.Sleep(atrasoMs);
+                    }
+                }
+                else
+                {
+                    Parallel.For(inicio, fim, new ParallelOptions { MaxDegreeOfParallelism = grau }, i =>
+                    {
+                        bytesLote[i - inicio] = Png.Encode(Compositor.RenderItem(ep, plano[i], largura, altura));
+                        if (atrasoMs > 0) Thread.Sleep(atrasoMs);
+                    });
+                }
+                for (int i = inicio; i < fim; i++)
+                {
+                    byte[] bytes = bytesLote[i - inicio];
+                    string parcial = Path.Combine(dirQuadros, (i + 1).ToString("D6") + ".png.partial");
+                    string final = Path.Combine(dirQuadros, (i + 1).ToString("D6") + ".png");
+                    File.WriteAllBytes(parcial, bytes);
+                    // confere IHDR e IEND antes de renomear
+                    var tipos = Png.ChunkTypes(bytes);
+                    if (tipos.Count < 2 || tipos[0] != "IHDR" || tipos[tipos.Count - 1] != "IEND") throw new Exception("PNG gerado sem IHDR/IEND no quadro " + (i + 1));
+                    if (File.Exists(final)) File.Delete(final);
+                    File.Move(parcial, final);
+                }
             }
             string ffmpeg = Ferramentas.Achar("ffmpeg");
             string ffprobe = Ferramentas.Achar("ffprobe");
@@ -1642,8 +1711,8 @@ namespace Motor2D
                     " -c:v libx264rgb -preset veryfast -crf 0 -an -threads 4 -g 48 -movflags +faststart -f mp4 \"" + mp4Parcial + "\"";
             else
                 args = "-hide_banner -loglevel error -framerate " + ep.Fps + " -start_number 1 -i \"" + Path.Combine(dirQuadros, "%06d.png") + "\" -frames:v " + plano.Count +
-                    " -c:v libx264 -preset veryfast -crf " + crf + " -pix_fmt yuv420p -profile:v high -level 4.1 -an -threads 4 -g 48 -movflags +faststart" +
-                    " -color_primaries bt709 -color_trc bt709 -colorspace bt709 -f mp4 \"" + mp4Parcial + "\"";
+                    " -vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p -c:v libx264 -preset veryfast -crf " + crf + " -pix_fmt yuv420p -profile:v high -level 4.1 -an -threads 4 -g 48 -movflags +faststart" +
+                    " -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv -f mp4 \"" + mp4Parcial + "\"";
             string saidaFf;
             int cod = Ferramentas.Rodar(ffmpeg, args, out saidaFf);
             if (cod != 0) { Console.WriteLine("ERRO ffmpeg: " + saidaFf); return 4; }
@@ -2312,8 +2381,9 @@ namespace Motor2D
                     Bitmap folha;
                     if (ep.Bitmaps.TryGetValue(absFolha, out folha))
                     {
-                        if (info.RetX + minX <= 2 || info.RetX + maxX >= folha.W - 3 ||
-                            info.RetY + minY <= 2 || info.RetY + maxY >= folha.H - 3)
+                        int pad = info.Pad > 0 ? info.Pad : 0;
+                        if (info.RetX + minX - pad <= 2 || info.RetX + maxX - pad >= folha.W - 3 ||
+                            info.RetY + minY - pad <= 2 || info.RetY + maxY - pad >= folha.H - 3)
                             avisos.Add("AVISO recorte " + nomes + ": figura encostada na borda da folha " + info.Folha + " (conferir se a geracao cortou a figura)");
                     }
                 }

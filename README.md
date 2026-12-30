@@ -33,9 +33,12 @@ Um episódio é um arquivo Markdown:
 Recursos de câmera e movimento:
 
 - **zoom com chaves**: `- 0q em 0 0 zoom 1000 corte`,
-  `- 48q em 270 480 zoom 2000` — o zoom interpola como a posição;
-  chave sem `zoom` herda o zoom da cena. Com chave de zoom, qualquer
-  valor entre 500 e 2000 vale
+  `- 48q em 270 480 zoom 2000` — quem interpola linear é a janela
+  (1/zoom), não o zoom: o enquadramento anda em velocidade constante,
+  sem "nadar" no começo e correr no fim. Chave sem `zoom` herda o zoom
+  da cena. Com chave de zoom, qualquer valor entre 500 e 2000 vale.
+  O parallax é ancorado no centro da janela, então zoom não faz o
+  chão escorregar
 - **câmera em ones, poses em twos**: pan e zoom andam todo quadro; o
   desenho segura 2 quadros (o segredo clássico da animação limitada)
 - **escala X e Y separadas**: `escala 100 99` ou, num marco depois,
@@ -104,6 +107,30 @@ sem z-sort automático):
 - **`recalcular-pivos --saida <pasta>`**: estima o ponto médio entre
   os pés pelas linhas inferiores do alfa e escreve sidecars novos
   numa cópia, com relatório de quanto cada pivô moveu
+- **extrator de folha versionado**: `Motor2D extrair-folha folha.png
+  --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam`
+  divide a folha em poses, recorta com padding declarado (padrão 6px),
+  grava o pivô entre os pés e o `hashPng` (SHA-256) no sidecar. A
+  convenção: `retangulo` é a caixa da figura na folha sem padding,
+  PNG = `retangulo + 2*pad`, pivô em coordenadas do PNG — e o
+  `conferir` exige essa conta e o hash, então asset trocado sem
+  reextrair vira erro. Com `--mascara` aceita máscara externa; a
+  ferramenta `tools/birefnet/` gera essa máscara com BiRefNet local
+  (CPU, sem nuvem) e chama o extrator
+- **render paralelo**: os quadros são computados em paralelo
+  (grau padrão = núcleos − 2; `--serial` e `--paralelo N` ajustam) e
+  gravados em ordem, preservando a retomada por prefixo contíguo. A
+  saída é bit a bit a do render serial (provado por hash, critério
+  36). `--sem-limite` remove o teto de CPU de 50% do job object
+  (memória e kill-on-close continuam)
+- **cor BT.709 no MP4**: a conversão PNG→yuv420p declara matriz e
+  faixa (`scale=out_color_matrix=bt709:out_range=tv` + tags), então a
+  cor decodificada bate com a do PNG a ±2 por canal em vez de sair
+  lavada pela conversão BT.601 padrão do FFmpeg
+- **trava defensiva de boca**: fala aberta usa a variante
+  `pose+boca-aberta` quando existe; a pose genérica de boca só entra
+  se tiver o mesmo tamanho e pivô da pose atual — nunca troca o corpo
+  inteiro por uma pintura de outro tamanho
 - **cache do take (JA_PRONTO) versionado**: a chave inclui a versão
   do motor, o roteiro e o conteúdo dos PNGs e sidecars referenciados;
   alterar 1 pixel ou um campo do sidecar força re-render
@@ -129,11 +156,14 @@ Regras duras do motor:
 
 - `src/` — o motor e a ferramenta de linha de comando
   (`conferir`, `expandir`, `validar-poses`, `limpar-recortes`,
-  `recalcular-pivos`, `render`, `gerar-fixture`, `testar`)
+  `recalcular-pivos`, `extrair-folha`, `render`, `quadro`, `prancha`,
+  `gerar-fixture`, `testar`)
+- `tools/birefnet/` — extração de folha com máscara BiRefNet local
+  (pesos fora do repositório; veja o README da pasta)
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 34 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 36 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
@@ -157,6 +187,7 @@ Motor2D expandir episodio.md
 Motor2D validar-poses projeto
 Motor2D limpar-recortes projeto --saida limpeza-prova
 Motor2D recalcular-pivos projeto --saida pivos-prova
+Motor2D extrair-folha folha.png --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam
 Motor2D render episodio.md --saida saida --largura 1080 --altura 1920 --crf 18
 ```
 

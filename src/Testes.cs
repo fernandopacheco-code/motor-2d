@@ -441,8 +441,8 @@ namespace Motor2D
                     zw2 = zx2 - za2 + 1;
                     zoomMeio = Avaliador.ZoomEm(epZ.Cenas[0], 24);
                 }
-                bool ok17 = zOk && zw1 > 0 && zw2 >= zw1 * 1.8 && zw2 <= zw1 * 2.2 && zn2 >= zn1 * 3 && zoomMeio == 1500;
-                Registra("17-zoom-animado", ok17, "chaves zoom 1000->2000 em 48q: largura do personagem " + zw1 + "px -> " + zw2 + "px (esperado ~2x); pixels vermelhos " + zn1 + " -> " + zn2 + "; ZoomEm no quadro 24 = " + zoomMeio + " (meio do caminho)");
+                bool ok17 = zOk && zw1 > 0 && zw2 >= zw1 * 1.8 && zw2 <= zw1 * 2.2 && zn2 >= zn1 * 3 && zoomMeio == 1333;
+                Registra("17-zoom-animado", ok17, "chaves zoom 1000->2000 em 48q: largura do personagem " + zw1 + "px -> " + zw2 + "px (esperado ~2x); pixels vermelhos " + zn1 + " -> " + zn2 + "; ZoomEm no quadro 24 = " + zoomMeio + " (meio do caminho: a janela interpola linear, entao 1333)");
             }
 
             // --- C18: camera em ones, pose em twos (pan anda no impar, desenho segura)
@@ -1004,6 +1004,79 @@ namespace Motor2D
                 }
                 bool ok34 = okConf && opR0 == 0x20 && opR12 > 0x40 && opR12 < 0xB0 && opR24 == 192 && sombraCom < 0x20 && sombraSem == 0x20;
                 Registra("34-opacidade-sombra", ok34, "erros=" + string.Join(";", epP.Erros) + " fade opacidade 0->100 em 24q: vermelho centro 0q=" + opR0 + " (fundo), 12q=" + opR12 + " (meio), 24q=" + opR24 + " (cheio); sombra assada com sombra:sim=" + sombraCom + " (escurece), com sombra:nao=" + sombraSem + " (fundo puro)");
+            }
+
+
+            // --- C35: extrator de folha versionado (pad declarado, hash no sidecar)
+            {
+                string pz = Path.Combine(varDir, "proj-extrator");
+                Directory.CreateDirectory(pz);
+                var folha = new Bitmap(420, 320); folha.Fill(239, 219, 181, 255);
+                // figura A (vermelha) e B (azul): cabeca + tronco + pernas separadas
+                Action<int, byte, byte, byte> figura = (cx, r, g, b) =>
+                {
+                    for (int y = 30; y < 90; y++) for (int x = cx - 25; x < cx + 25; x++) folha.Set(x, y, r, g, b, 255);
+                    for (int y = 90; y < 210; y++) for (int x = cx - 40; x < cx + 40; x++) folha.Set(x, y, r, g, b, 255);
+                    for (int y = 210; y < 300; y++)
+                    {
+                        for (int x = cx - 38; x < cx - 8; x++) folha.Set(x, y, r, g, b, 255);
+                        for (int x = cx + 8; x < cx + 38; x++) folha.Set(x, y, r, g, b, 255);
+                    }
+                };
+                figura(110, 180, 40, 40);
+                figura(310, 40, 60, 180);
+                string folhaPath = Path.Combine(pz, "folha-sintetica.png");
+                File.WriteAllBytes(folhaPath, Png.Encode(folha));
+                string saidaExt = Path.Combine(pz, "personagens", "teste");
+                var rExt = RodarExe("extrair-folha \"" + folhaPath + "\" --personagem teste --poses a,b --saida \"" + saidaExt + "\" --pad 6 --olhar direita --postura em-pe");
+                bool dimsOk = false, hashOk = false, pivoOk = false;
+                string sidecar = Path.Combine(saidaExt, "teste.poses.json");
+                if (rExt.Item1 == 0 && File.Exists(sidecar))
+                {
+                    using (var doc = JsonDocument.Parse(File.ReadAllText(sidecar)))
+                    {
+                        dimsOk = true; hashOk = true; pivoOk = true;
+                        foreach (var ent in doc.RootElement.GetProperty("poses").EnumerateArray())
+                        {
+                            string nome = ent.GetProperty("nome").GetString();
+                            string codigo = nome.Substring(nome.IndexOf(':') + 1);
+                            string pngPath = Path.Combine(saidaExt, "poses", codigo + ".png");
+                            var img = Png.Load(pngPath);
+                            int retW = ent.GetProperty("retangulo").GetProperty("w").GetInt32();
+                            int retH = ent.GetProperty("retangulo").GetProperty("h").GetInt32();
+                            int pad = ent.GetProperty("pad").GetInt32();
+                            if (pad != 6 || img.W != retW + 2 * pad || img.H != retH + 2 * pad) dimsOk = false;
+                            if (HashArquivo(pngPath).ToLowerInvariant() != ent.GetProperty("hashPng").GetString()) hashOk = false;
+                            int pivoX = ent.GetProperty("pivo").GetProperty("x").GetInt32();
+                            int pivoY = ent.GetProperty("pivo").GetProperty("y").GetInt32();
+                            if (Math.Abs(pivoX - img.W / 2) > 4 || pivoY < img.H - 12) pivoOk = false;
+                        }
+                    }
+                }
+                bool ok35 = rExt.Item1 == 0 && dimsOk && hashOk && pivoOk;
+                Registra("35-extrator-folha", ok35, "extrair-folha saiu " + rExt.Item1 + "; PNG = retangulo + 2*pad(6)=" + dimsOk + "; hashPng bate=" + hashOk + "; pivo entre os pes na sola=" + pivoOk);
+            }
+
+            // --- C36: render paralelo bit a bit igual ao serial
+            {
+                string dirSerial = Path.Combine(varDir, "render-serial");
+                string dirPar = Path.Combine(varDir, "render-paralelo");
+                foreach (string d in new[] { dirSerial, dirPar })
+                    if (Directory.Exists(d)) Directory.Delete(d, true);
+                var swS = Stopwatch.StartNew();
+                var rS = RodarExe("render \"" + md + "\" --saida \"" + dirSerial + "\" --largura 576 --altura 1024 --crf 18 --serial");
+                swS.Stop();
+                var swP = Stopwatch.StartNew();
+                var rP = RodarExe("render \"" + md + "\" --saida \"" + dirPar + "\" --largura 576 --altura 1024 --crf 18");
+                swP.Stop();
+                int iguais36 = 0;
+                for (int f = 0; f < 48; f++)
+                {
+                    string a = Quadro(dirSerial, f), b = Quadro(dirPar, f);
+                    if (File.Exists(a) && File.Exists(b) && HashArquivo(a) == HashArquivo(b)) iguais36++;
+                }
+                bool ok36 = rS.Item1 == 0 && rP.Item1 == 0 && iguais36 == 48 && rP.Item2.Contains("RENDER_MODO:");
+                Registra("36-render-paralelo", ok36, "serial " + swS.ElapsedMilliseconds + "ms x paralelo " + swP.ElapsedMilliseconds + "ms (grau padrao nucleos-2); PNG identicos " + iguais36 + "/48");
             }
 
             Fim(provaDir);
