@@ -119,11 +119,11 @@ namespace Motor2DEditor
 
         // ---------- previa ----------
 
-        void EstadoEm(Trilha tr, int f, out string pose, out int x, out int y, out int esc, out int rot, out bool esp)
+        void EstadoEm(Trilha tr, int f, out string pose, out int x, out int y, out int escX, out int escY, out int rot, out bool esp)
         {
             var cena = CenaAtual();
             pose = Avaliador.PoseEfetiva(_ep, cena, tr, f);
-            Avaliador.TransformEm(tr, f, cena.Exposicao == "twos", out x, out y, out esc, out rot, out esp);
+            Avaliador.TransformEm(tr, f, cena.Exposicao == "twos", out x, out y, out escX, out escY, out rot, out esp);
         }
 
         void AtualizarPrevia()
@@ -164,6 +164,10 @@ namespace Motor2DEditor
             if (p.X < ox || p.X > ox + cw || p.Y < oy || p.Y > oy + ch) return false;
             mx = (p.X - ox) / cw * _ep.QuadroW;
             my = (p.Y - oy) / ch * _ep.QuadroH;
+            // desfaz a janela da camera no quadro atual (pan + zoom, animados ou nao)
+            var c = CenaAtual(); int zoom = Avaliador.ZoomEm(c, _frame);
+            mx = mx * 1000.0 / zoom + Avaliador.CamX(c, _frame);
+            my = my * 1000.0 / zoom + Avaliador.CamY(c, _frame);
             return true;
         }
 
@@ -174,6 +178,10 @@ namespace Motor2DEditor
             double cw, ch, ox, oy;
             if (hw / hh > aspecto) { ch = hh; cw = hh * aspecto; ox = (hw - cw) / 2; oy = 0; }
             else { cw = hw; ch = hw / aspecto; ox = 0; oy = (hh - ch) / 2; }
+            // aplica a janela da camera no quadro atual (pan + zoom, animados ou nao)
+            var c = CenaAtual(); int zoom = Avaliador.ZoomEm(c, _frame);
+            mx = (mx - Avaliador.CamX(c, _frame)) * zoom / 1000.0;
+            my = (my - Avaliador.CamY(c, _frame)) * zoom / 1000.0;
             hx = ox + mx / _ep.QuadroW * cw;
             hy = oy + my / _ep.QuadroH * ch;
         }
@@ -182,14 +190,14 @@ namespace Motor2DEditor
         {
             var tr = TrilhaSel();
             if (tr == null || _ep == null) { RctSel.Visibility = Visibility.Hidden; LinPivoH.Visibility = Visibility.Hidden; LinPivoV.Visibility = Visibility.Hidden; return; }
-            string pose; int x, y, esc, rot; bool esp;
-            EstadoEm(tr, _frame, out pose, out x, out y, out esc, out rot, out esp);
+            string pose; int x, y, escX, escY, rot; bool esp;
+            EstadoEm(tr, _frame, out pose, out x, out y, out escX, out escY, out rot, out esp);
             if (_arrastando) { x = _dragX; y = _dragY; }
             PoseInfo info;
             if (pose == null || !_ep.Poses.TryGetValue(pose, out info) || info.Img == null)
             { RctSel.Visibility = Visibility.Hidden; LinPivoH.Visibility = Visibility.Hidden; LinPivoV.Visibility = Visibility.Hidden; return; }
-            double x0 = x - info.PivoX * esc / 100.0, y0 = y - info.PivoY * esc / 100.0;
-            double w = info.Img.W * esc / 100.0, h = info.Img.H * esc / 100.0;
+            double x0 = x - info.PivoX * escX / 100.0, y0 = y - info.PivoY * escY / 100.0;
+            double w = info.Img.W * escX / 100.0, h = info.Img.H * escY / 100.0;
             double hx0, hy0, hx1, hy1, hpx, hpy;
             MestreParaHost(x0, y0, out hx0, out hy0);
             MestreParaHost(x0 + w, y0 + h, out hx1, out hy1);
@@ -209,8 +217,8 @@ namespace Motor2DEditor
             var tr = TrilhaSel(); if (tr == null) return;
             double mx, my;
             if (!HostParaMestre(e.GetPosition(PreviewHost), out mx, out my)) return;
-            string pose; int x, y, esc, rot; bool esp;
-            EstadoEm(tr, _frame, out pose, out x, out y, out esc, out rot, out esp);
+            string pose; int x, y, escX, escY, rot; bool esp;
+            EstadoEm(tr, _frame, out pose, out x, out y, out escX, out escY, out rot, out esp);
             _arrastando = true;
             _grabDx = mx - x; _grabDy = my - y;
             _dragX = x; _dragY = y;
@@ -233,10 +241,10 @@ namespace Motor2DEditor
             _arrastando = false;
             PreviewHost.ReleaseMouseCapture();
             var tr = TrilhaSel(); if (tr == null) return;
-            string pose; int x, y, esc, rot; bool esp;
-            EstadoEm(tr, _frame, out pose, out x, out y, out esc, out rot, out esp);
+            string pose; int x, y, escX, escY, rot; bool esp;
+            EstadoEm(tr, _frame, out pose, out x, out y, out escX, out escY, out rot, out esp);
             var ch = UpsertChave(tr, _frame);
-            PreencherChave(ch, pose, _dragX, _dragY, esc, rot, esp);
+            PreencherChave(ch, pose, _dragX, _dragY, escX, escY, rot, esp);
             MarcarSujo();
             PreencherMarcos();
             AtualizarPrevia();
@@ -255,11 +263,12 @@ namespace Motor2DEditor
             return ch;
         }
 
-        static void PreencherChave(ChaveTrilha ch, string pose, int x, int y, int esc, int rot, bool esp)
+        static void PreencherChave(ChaveTrilha ch, string pose, int x, int y, int escX, int escY, int rot, bool esp)
         {
             ch.Pose = pose;
             ch.TemPos = true; ch.X = x; ch.Y = y;
-            ch.TemEscala = true; ch.Escala = esc;
+            ch.TemEscalaX = true; ch.EscalaX = escX;
+            ch.TemEscalaY = true; ch.EscalaY = escY;
             ch.TemRotacao = true; ch.Rotacao = rot;
             ch.TemEspelho = true; ch.Espelho = esp;
             if (ch.Easing == null) ch.Easing = "corte";
@@ -321,8 +330,8 @@ namespace Motor2DEditor
             string sel = LstPoses.SelectedItem as string;
             if (sel != null) return sel;
             var tr = TrilhaSel(); if (tr == null) return null;
-            string pose; int x, y, esc, rot; bool esp;
-            EstadoEm(tr, _frame, out pose, out x, out y, out esc, out rot, out esp);
+            string pose; int x, y, escX, escY, rot; bool esp;
+            EstadoEm(tr, _frame, out pose, out x, out y, out escX, out escY, out rot, out esp);
             return pose;
         }
 
@@ -363,7 +372,8 @@ namespace Motor2DEditor
             string personagem = pose.Substring(0, pose.IndexOf(':'));
             try
             {
-                Serializador.AplicarPivo(_ep.Diretorio, personagem, pose, px, py);
+                bool ehObjeto = _ep.Objetos.Contains(personagem) && !_ep.Elenco.Contains(personagem);
+                Serializador.AplicarPivo(_ep.Diretorio, personagem, pose, px, py, ehObjeto);
                 info.PivoX = px; info.PivoY = py;
                 LblPivo.Text = pose + " — pivô atual: " + px + ", " + py + " (salvo no arquivo de poses)";
                 Log("Pivô de " + pose + " marcado em " + px + ", " + py + " e salvo.");
@@ -384,7 +394,9 @@ namespace Motor2DEditor
             var partes = new List<string>();
             if (ch.Pose != null) partes.Add(ch.Pose);
             if (ch.TemPos) partes.Add("em " + ch.X + " " + ch.Y);
-            if (ch.TemEscala) partes.Add("escala " + ch.Escala);
+            if (ch.TemEscalaX && ch.TemEscalaY) partes.Add(ch.EscalaX == ch.EscalaY ? "escala " + ch.EscalaX : "escala " + ch.EscalaX + " " + ch.EscalaY);
+            else if (ch.TemEscalaX) partes.Add("escala-x " + ch.EscalaX);
+            else if (ch.TemEscalaY) partes.Add("escala-y " + ch.EscalaY);
             if (ch.TemRotacao) partes.Add("rotacao " + ch.Rotacao);
             if (ch.TemEspelho) partes.Add(ch.Espelho ? "espelho sim" : "espelho nao");
             if (ch.Easing != null) partes.Add(ch.Easing);
@@ -402,7 +414,7 @@ namespace Motor2DEditor
             TxtQ.Text = ch.Quadro.ToString();
             TxtX.Text = ch.TemPos ? ch.X.ToString() : "";
             TxtY.Text = ch.TemPos ? ch.Y.ToString() : "";
-            TxtEsc.Text = ch.TemEscala ? ch.Escala.ToString() : "";
+            TxtEsc.Text = ch.TemEscalaX && ch.TemEscalaY ? (ch.EscalaX == ch.EscalaY ? ch.EscalaX.ToString() : ch.EscalaX + " " + ch.EscalaY) : "";
             TxtRot.Text = ch.TemRotacao ? ch.Rotacao.ToString() : "";
             AtualizarPrevia();
         }
@@ -412,10 +424,10 @@ namespace Motor2DEditor
             var tr = TrilhaSel();
             string pose = LstPoses.SelectedItem as string;
             if (tr == null || pose == null) { Log("Escolha o personagem e a pose primeiro."); return; }
-            string p0; int x, y, esc, rot; bool esp;
-            EstadoEm(tr, _frame, out p0, out x, out y, out esc, out rot, out esp);
+            string p0; int x, y, escX, escY, rot; bool esp;
+            EstadoEm(tr, _frame, out p0, out x, out y, out escX, out escY, out rot, out esp);
             var ch = UpsertChave(tr, _frame);
-            PreencherChave(ch, pose, x, y, esc, rot, esp);
+            PreencherChave(ch, pose, x, y, escX, escY, rot, esp);
             MarcarSujo(); PreencherMarcos(); AtualizarPrevia();
             Log("Pose " + pose + " aplicada no quadro " + _frame + "q.");
         }
@@ -430,7 +442,13 @@ namespace Motor2DEditor
             if (int.TryParse(TxtQ.Text, out v)) ch.Quadro = v;
             if (int.TryParse(TxtX.Text, out v)) { ch.TemPos = true; ch.X = v; }
             if (int.TryParse(TxtY.Text, out v)) { ch.TemPos = true; ch.Y = v; }
-            if (int.TryParse(TxtEsc.Text, out v)) { ch.TemEscala = true; ch.Escala = v; }
+            var partesEsc = TxtEsc.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int ve;
+            if (partesEsc.Length >= 1 && int.TryParse(partesEsc[0], out ve))
+            {
+                ch.TemEscalaX = true; ch.EscalaX = ve;
+                ch.TemEscalaY = true; ch.EscalaY = partesEsc.Length >= 2 && int.TryParse(partesEsc[1], out ve) ? ve : ch.EscalaX;
+            }
             if (int.TryParse(TxtRot.Text, out v)) { ch.TemRotacao = true; ch.Rotacao = v; }
             string pose = LstPoses.SelectedItem as string;
             if (pose != null) ch.Pose = pose;

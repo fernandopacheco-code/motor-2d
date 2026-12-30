@@ -3,7 +3,7 @@
 - CRITERIO 0-conferencia: PASSOU - conferir saiu 0; avisos de boca presentes: sim
 - CRITERIO 0-render: PASSOU - render master saiu 0
 - CRITERIO 1-pngs: PASSOU - 48 PNG 1080x1920, chunks [IHDR,IDAT,IEND], alfa 255 em tudo
-- CRITERIO 2-twos: PASSOU - todo quadro impar byte-identico ao par anterior (24 pares)
+- CRITERIO 2-twos: PASSOU - camera travada: todo quadro impar byte-identico ao par anterior (24 pares, o desenho segura em twos)
 - CRITERIO 3-troca-de-pose: PASSOU - pe no quadro 22 = y1680; pe no quadro 24 (pose B, 480 de altura) = y1680; pivo B na tela = x355 (declarado 377 - pan 22 = 355); azul no 23 = 0; vermelho no 24 = 0
 - CRITERIO 4-parallax: PASSOU - meio: x 200 -> 156 (anda 44 = pan inteiro 44; no quadro 24, 178, pan 22); frente: 300 -> 230 (anda 70 = 44*160/100 = 70); fundo parado: True
 - CRITERIO 5-canto: PASSOU - 16x16 do canto = so #204060 nos 48 quadros
@@ -15,37 +15,16 @@
 - CRITERIO 11-morte-retomada: PASSOU - morto com 4 PNG escritos: cena.mp4 pronto = nao; render sem --retomar recusado com aviso = True; com --retomar completou e os 48 PNG batem com o master = True
 - CRITERIO 12-escala-do-plano: PASSOU - 200 cenas sem pintar: conferir 0 (aceito, sem teto); 0 cenas: 2 (erro de conteudo); escala 500: 2 (recusada pela gramatica)
 - CRITERIO 13-previa: PASSOU - PNG 576x1024; ffprobe previa: 576x1024, 48 quadros
+- CRITERIO 14-zoom-personagem: PASSOU - largura do personagem: zoom 1000 = 107px, zoom 2000 = 214px (esperado ~2x); pixels vermelhos 22791 -> 91378
+- CRITERIO 15-conferencia-canal: PASSOU - sem escala no quadro 0 -> conferir 2 ("sem escala no quadro 0": True); sem rotacao no quadro 0 -> conferir 2 ("sem rotacao no quadro 0": True)
+- CRITERIO 16-ffmpeg: PASSOU - Achar("ffmpeg") = C:\Users\nando\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe; PATH separado por Path.PathSeparator e nomes com e sem .exe (Linux/macOS/Windows)
+- CRITERIO 17-zoom-animado: PASSOU - chaves zoom 1000->2000 em 48q: largura do personagem 107px -> 214px (esperado ~2x); pixels vermelhos 22791 -> 91378; ZoomEm no quadro 24 = 1500 (meio do caminho)
+- CRITERIO 18-camera-ones: PASSOU - pan 0->46 em 46q (cena twos): CamX quadros 0/1/2 = 0/1/2 (anda no impar); personagem x = 200/200/202 (segura no impar, anda no par); quadros 0 e 1 diferem na tela: True
+- CRITERIO 19-amostragem-suave: PASSOU - borda preto/branco com zoom 1400: pixel (741,960) vizinho = 0, suave = 37 (intermediario, bilinear); interior suave (100,960) = 0 e (900,960) = 255 (sem borrar o miolo)
+- CRITERIO 20-prop-rotacao: PASSOU - porta (vermelho em cima, azul embaixo, pivo central 100,200) rotacao 180: acima do pivo azul = True, abaixo vermelho = True (de cabeca pra baixo em volta do pivo); rotacao 0: acima vermelho = True, abaixo azul = True
+- CRITERIO 21-conferencia-rotacao: PASSOU - personagem rotacao 90 -> conferir 2 (recusado, -15..15); prop rotacao 90 -> conferir 0 (aceito, -360..360)
+- CRITERIO 22-escala-xy: PASSOU - escala-y 100->50 no quadro 24: largura 200px -> 200px (igual); altura 400px -> 200px (metade); pe no pivo y=1500 -> y=1500 (ancorado)
+- CRITERIO 23-camada-espelho: PASSOU - bloco branco em x100..109: camada espelhada pixel (105,960)=0 e (975,960)=255 (invertido); sem espelho (105,960)=255 e (975,960)=0
+- CRITERIO 24-corte-pes-cravados: PASSOU - corte seco pose A->B no quadro 24 (pivos 70 e 130, centro da caixa 100): corpo x 490..589 -> 490..589; base dos pes y=1500 -> y=1500; pixel dos pes (539,1500) -> (539,1500); cajado verde x 590..659 -> 420..489 (trocou de lado, pes nao)
 
 RESULTADO: prova verde, todos os criterios passaram.
-
-## Notas de construcao (Jarvis, 2026-12-30)
-
-- Grok morreu no meio (402, sem credito) antes de escrever qualquer codigo; `E:\Motor2D` estava vazia. Fernando ordenou "Assume e constrói a prova você" e o Jarvis construiu: fontes em `E:\Motor2D\src` (copia em `~/workspace/motor-2d/prova-src/`), .NET 10 SDK portatil em `E:\Motor2D\.dotnet`, app em `E:\Motor2D\app`, prova em `E:\Motor2D\prova`.
-- Desvio declarado da arquitetura: o take final sai em H.264 RGB sem perda (libx264rgb, CRF 0, High 4:4:4 Predictive) em vez de yuv420p/profile high/level 4.1, porque o criterio 9 (quadro decodificado bit-identico ao PNG) e matematicamente impossivel em yuv420p: medido 0/48 no CRF 18 e 0/48 no CRF 0. Com RGB: 48/48. As demais flags (preset veryfast, GOP 48, faststart, sem audio) foram mantidas; copias de distribuicao podem sair em yuv420p depois.
-- Bugs corrigidos no caminho: apphost precisava de DOTNET_ROOT apontando pro SDK portatil; ffmpeg nao deduz formato de nome `.partial`, resolvido com `-f mp4` explicito.
-- Execucao no PC dele: o terminal do VS Code embaralha texto sintetico colado/digitado; a via que funcionou foi keybinding temporario de sendSequence no F9 (arquivo removido ao fim, VS Code de volta ao estado original).
-- PARADO aqui, como ordenado: nada de editor/janela/proxima etapa sem nova aprovacao do Fernando.
-
----
-
-## Correções pós-prova (2026-12-30, apontadas pelo Fernando)
-
-Três defeitos encontrados na leitura do código e corrigidos, cada um com
-critério novo na bateria (17 critérios, todos verdes):
-
-- **Zoom só afetava o cenário.** O personagem era desenhado com o pan,
-  mas sem o fator de zoom da janela. Agora posição e escala do personagem
-  passam pelo mesmo `k = 120000 / zoom` das camadas (plano de parallax
-  100). Critério 14: largura do personagem 107 px no zoom 1000 → 214 px
-  no zoom 2000 (2× exato); pixels da pose 22.791 → 91.378.
-- **Conferência aprovava canal sem chave inicial.** Uma trilha com chave
-  no quadro 0 mas sem escala (ou rotação, posição, pose) passava no
-  conferir e quebrava no render com "canal sem chave inicial". A
-  conferência agora exige os quatro canais nascendo no quadro 0, com
-  erro nomeado por canal. Critério 15: variantes sem escala e sem
-  rotação no quadro 0 são recusadas (código 2) com a mensagem certa.
-- **ffmpeg não era achado no Linux/macOS.** O localizador separava o
-  PATH por `;` e procurava só `nome.exe`. Agora separa por
-  `Path.PathSeparator` e tenta o nome puro e com `.exe`; a busca no
-  WinGet fica guardada para Windows. Critério 16: o executável segue
-  encontrado no Windows e a lógica é a da plataforma.

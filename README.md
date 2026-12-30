@@ -16,23 +16,58 @@ Um episódio é um arquivo Markdown:
 
 - `## Motor` — fps, tamanho do quadro, total de quadros
 - `## Elenco` — quem aparece
-- `## Acervo` — as poses (uma pintura por pose, com o pivô do pé gravado
-  num arquivo `.poses.json` ao lado de cada personagem)
+- `## Objetos` — props (porta, lamparina…), com a mesma trilha dos
+  personagens, mas pivô livre (centro, dobradiça…) e rotação de
+  −360° a +360°
+- `## Acervo` — as poses (uma pintura por pose, com o pivô gravado num
+  arquivo `.poses.json` ao lado de cada personagem ou objeto). A
+  ancoragem é sempre pelo pivô do sidecar — o ponto anatômico entre os
+  pés —, nunca pelo centro da caixa do PNG: num corte seco entre poses
+  assimétricas, os pés ficam cravados no mesmo pixel (critério 24 da
+  prova)
 - `## Cena N` — camadas (cenário com parallax), câmera (travada, pan ou
-  zoom em passos inteiros), trilhas de personagem com marcos
+  zoom), trilhas com marcos
   (`0q pose jesus:ensinando em 540 1500 escala 90 rotacao 0`) e falas
   com marcas de boca
+
+Recursos de câmera e movimento:
+
+- **zoom com chaves**: `- 0q em 0 0 zoom 1000 corte`,
+  `- 48q em 270 480 zoom 2000` — o zoom interpola como a posição;
+  chave sem `zoom` herda o zoom da cena. Com chave de zoom, qualquer
+  valor entre 500 e 2000 vale
+- **câmera em ones, poses em twos**: pan e zoom andam todo quadro; o
+  desenho segura 2 quadros (o segredo clássico da animação limitada)
+- **escala X e Y separadas**: `escala 100 99` ou, num marco depois,
+  `escala-x 101` / `escala-y 99` — respiração e squash ancorados no
+  pivô dos pés. `escala N` continua uniforme
+- **amostragem suave opt-in por cena**: `- amostragem: suave` troca o
+  vizinho mais próximo por bilinear com alfa pré-multiplicado (ponto
+  fixo, determinístico). O padrão continua vizinho, bit a bit. No
+  suave, a conferência pode pedir 1 px de folga onde a janela encosta
+  na borda do cenário
+- **camada espelhada**: `- fundo: cenarios/encosta.png parallax 100 espelho sim`
+  lê o bitmap invertido, sem gerar PNG novo
+- **aviso de espelho em personagem**: personagem espelhado não é erro,
+  mas a conferência avisa (faixa, relógio e tatuagem trocam de lado);
+  prop pode espelhar
 
 Regras duras do motor:
 
 - exposição em *twos* por padrão (cada desenho dura 2 quadros)
-- rotação só da pintura inteira, em volta do pivô do pé, entre −15° e +15°
+- rotação de personagem só da pintura inteira, em volta do pivô, entre
+  −15° e +15° (a conferência barra fora disso); objeto gira livre
 - nada de nomes de peças do corpo (cabeça, braço…) nem malhas: pose é
   sempre a pintura inteira
-- a conferência recusa roteiro com pose faltando, câmera fora do cenário,
-  fala sem marca de boca ou total de quadros errado — nada renderiza com erro
+- todo canal (pose, posição, escala-x, escala-y, rotação) nasce no
+  quadro 0 da trilha
+- a conferência recusa roteiro com pose faltando, câmera fora do
+  cenário, fala sem marca de boca ou total de quadros errado — nada
+  renderiza com erro
 - o render escreve a sequência de PNG primeiro e só fecha o MP4 no fim;
   se morrer no meio, retoma do último quadro válido
+- roteiro sem as sintaxes novas renderiza exatamente como antes
+  (compatibilidade bit a bit, provada por hash)
 
 ## Estrutura
 
@@ -41,9 +76,13 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 14 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 26 registros medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
-  ao PNG (por isso o take de prova sai em H.264 RGB sem perda)
+  ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
+  animado dobrando o personagem, a câmera andando no quadro ímpar com
+  a pose segurando, o prop de cabeça pra baixo em volta do pivô, a
+  escala-y sozinha com o pé ancorado e o corte seco com os pés
+  cravados no mesmo pixel
 - `exemplos/` — roteiros de cenas reais produzidas com o motor
 
 As pinturas (poses e cenários) não ficam neste repositório; só o código

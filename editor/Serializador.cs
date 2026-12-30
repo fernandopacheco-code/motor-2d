@@ -24,11 +24,20 @@ namespace Motor2DEditor
             sb.AppendLine("- origem: topo-esquerda");
             sb.AppendLine("- eixo-y: baixo");
             int total = 0; foreach (var c in ep.Cenas) total += c.Duracao;
+            for (int i = 0; i + 1 < ep.Cenas.Count; i++)
+                if (ep.Cenas[i].TransicaoTipo == "crossfade") total -= ep.Cenas[i].TransicaoQuadros;
             sb.AppendLine("- quadros: " + total);
             sb.AppendLine();
             sb.AppendLine("## Elenco");
             sb.AppendLine();
             foreach (string p in ep.Elenco) sb.AppendLine("- " + p);
+            if (ep.Objetos.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("## Objetos");
+                sb.AppendLine();
+                foreach (string o in ep.Objetos) sb.AppendLine("- " + o);
+            }
             sb.AppendLine();
             sb.AppendLine("## Acervo");
             sb.AppendLine();
@@ -39,6 +48,7 @@ namespace Motor2DEditor
                 sb.AppendLine("## Cena " + cena.Numero);
                 sb.AppendLine();
                 sb.AppendLine("- exposicao: " + cena.Exposicao);
+                if (cena.Amostragem == "suave") sb.AppendLine("- amostragem: suave");
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");
                 if (cena.TransicaoTipo == "corte") sb.AppendLine("- transicao: corte");
                 else sb.AppendLine("- transicao: " + cena.TransicaoTipo + " " + cena.TransicaoQuadros + "q");
@@ -46,14 +56,14 @@ namespace Motor2DEditor
                 sb.AppendLine("### Camadas");
                 sb.AppendLine();
                 foreach (var cam in cena.Camadas)
-                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax);
+                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax + (cam.Espelho ? " espelho sim" : ""));
                 sb.AppendLine();
                 sb.AppendLine("### Camera");
                 sb.AppendLine();
                 sb.AppendLine("- modo: " + cena.CamModo);
                 sb.AppendLine("- zoom: " + cena.CamZoom);
                 foreach (var ch in cena.CamChaves)
-                    sb.AppendLine("- " + ch.Quadro + "q em " + ch.X + " " + ch.Y + (ch.Easing != null ? " " + ch.Easing : ""));
+                    sb.AppendLine("- " + ch.Quadro + "q em " + ch.X + " " + ch.Y + (ch.TemZoom ? " zoom " + ch.Zoom : "") + (ch.Easing != null ? " " + ch.Easing : ""));
                 foreach (var tr in cena.Trilhas)
                 {
                     sb.AppendLine();
@@ -83,7 +93,13 @@ namespace Motor2DEditor
             sb.Append(ch.Quadro).Append('q');
             if (ch.Pose != null) sb.Append(" pose ").Append(ch.Pose);
             if (ch.TemPos) sb.Append(" em ").Append(ch.X).Append(' ').Append(ch.Y);
-            if (ch.TemEscala) sb.Append(" escala ").Append(ch.Escala);
+            if (ch.TemEscalaX && ch.TemEscalaY)
+            {
+                sb.Append(" escala ").Append(ch.EscalaX);
+                if (ch.EscalaY != ch.EscalaX) sb.Append(' ').Append(ch.EscalaY);
+            }
+            else if (ch.TemEscalaX) sb.Append(" escala-x ").Append(ch.EscalaX);
+            else if (ch.TemEscalaY) sb.Append(" escala-y ").Append(ch.EscalaY);
             if (ch.TemRotacao) sb.Append(" rotacao ").Append(ch.Rotacao);
             if (ch.TemEspelho) sb.Append(ch.Espelho ? " espelho sim" : " espelho nao");
             if (ch.Easing != null) sb.Append(' ').Append(ch.Easing);
@@ -91,9 +107,10 @@ namespace Motor2DEditor
         }
 
         // Corrige so o pivo da pose dentro do sidecar JSON, preservando o resto do arquivo.
-        public static void AplicarPivo(string diretorioProjeto, string personagem, string poseNome, int x, int y)
+        // Personagem mora em personagens/<nome>/; objeto (prop) em objetos/<nome>/.
+        public static void AplicarPivo(string diretorioProjeto, string personagem, string poseNome, int x, int y, bool ehObjeto)
         {
-            string rel = Path.Combine("personagens", personagem, personagem + ".poses.json");
+            string rel = Path.Combine(ehObjeto ? "objetos" : "personagens", personagem, personagem + ".poses.json");
             string abs = Path.Combine(diretorioProjeto, rel);
             var raiz = JsonNode.Parse(File.ReadAllText(abs)) as JsonObject;
             if (raiz == null) throw new Exception("sidecar ilegivel: " + rel);
