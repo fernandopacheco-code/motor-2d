@@ -60,12 +60,26 @@ conferência; o conferir e o render só veem marcos comuns):
 
 - **caminhar**: `- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses jesus:passo-a jesus:passo-b`
   — troca de pose nas fronteiras do passo, bob vertical de 1,2% da
-  altura renderizada, inclinação alternada de ±1° no pivô, avanço com
-  pé plantado nas fronteiras e últimos passos mais curtos ao parar.
-  Opções: `bob N` (permil da altura, 0–40) e `inclinacao N` (0–3°)
-- **respirar**: `- 0q..144q respirar` — escala-y oscilando 0,5% em
-  ciclo de 64 quadros, ancorada no pivô. Opções: `ciclo Nq` e
-  `amplitude N` (permil, 1–20)
+  altura renderizada, inclinação alternada de ±1° no pivô (em
+  centigraus, sem tique), avanço com pé plantado nas fronteiras e
+  últimos passos mais curtos ao parar. Opções: `bob N` (permil da
+  altura, 0–40), `inclinacao N` (0–3°) e `termina nome:parado` (pose
+  do último quadro, pra não congelar no meio da passada). O `de` tem
+  de bater com a posição base da trilha no início, e marco manual
+  depois do fim puxando o personagem de volta pro início é recusado
+  (volta de ré silenciosa; retorno intencional usa outra macro)
+- **respirar**: `- 0q..144q respirar` — escala-y oscilando 0,5%
+  ancorada no pivô, com fase própria por personagem+cena (ninguém
+  respira em coro) e entrada suave no primeiro ciclo. O ciclo padrão
+  é em segundos (8/3 s = 64 quadros a 24 fps, 80 a 30 fps). Opções:
+  `ciclo Nq`/`ciclo Ns` e `amplitude N` (permil, 1–20)
+- **troca**: `- 48q troca jesus:ensinando` — antecipação (achata
+  escala-y pra 94%), corte seco da pintura no quadro da troca com
+  overshoot (estica pra 106%) e assentamento em três passos até o
+  fator exato, tudo em escala-x/y ancorada no pivô: nenhuma malha
+  deforma, a pintura continua inteira. A janela é definida em
+  segundos (escala com o fps); trocas a menos de 0,5 s uma da outra
+  na mesma trilha são recusadas
 - **macros compõem por cima dos keyframes, nunca sobrescrevem**:
   posição e rotação somam, escala multiplica. Caminhar em perspectiva
   com keyframes de escala encolhendo compõe; respirar sobre uma
@@ -89,7 +103,7 @@ Travas de pipeline (avisos, nunca erros; a ordem do roteiro é soberana,
 sem z-sort automático):
 
 - **medidor de movimento no `conferir`**: slideshow (elenco parado
-  mais de 72 quadros), salto/teleporte, deslize sem troca de pose,
+  mais de 3 s), salto/teleporte, deslize sem troca de pose,
   moonwalk (sidecar ganha `olhar: esquerda|direita|frente`, com zona
   morta de 20 px), escala × profundidade (mesma `postura` no sidecar:
   `em-pe|sentado|ajoelhado|busto`, pés em plano próximo, alturas
@@ -167,9 +181,23 @@ sem z-sort automático):
 
 Regras duras do motor:
 
-- exposição em *twos* por padrão (cada desenho dura 2 quadros)
+- exposição em *twos* por padrão (cada desenho dura 2 quadros);
+  *twos* é amostragem, não curva: easing (`corte`, `linear`,
+  `entrada`, `saida`, `entrada-saida`, `segura` pra pausa real e
+  `mola`, spring determinístico com overshoot de ~12% e assentamento)
+  vale em cena *twos*, amostrado no quadro par
 - rotação de personagem só da pintura inteira, em volta do pivô, entre
-  −15° e +15° (a conferência barra fora disso); objeto gira livre
+  −15° e +15° (a conferência barra fora disso); objeto gira livre.
+  O roteiro aceita decimal (`rotacao 1.5`); por dentro são centigraus
+  inteiros, então girar 0→2° em 24 quadros anda suave em vez de dar
+  tiques de 1°. Escala aceita 2 casas (`escala 90.55`); por dentro é
+  centipercent inteiro, pra respiração não andar em degraus de 0,1%
+- **fps configurável** (`- fps: 30` no `## Motor`, padrão 24) e
+  tempos em segundos em qualquer duração (`duracao: 2s`,
+  `- 0s..2s caminhar ...`, `ciclo 2.5s`): o mesmo roteiro em
+  segundos tem a mesma duração em qualquer fps, e os tempos internos
+  (ciclo de respirar, slideshow, janela da troca) são definidos em
+  segundos
 - nada de nomes de peças do corpo (cabeça, braço…) nem malhas: pose é
   sempre a pintura inteira
 - todo canal (pose, posição, escala-x, escala-y, rotação) nasce no
@@ -193,7 +221,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 44 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 49 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com

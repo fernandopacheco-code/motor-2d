@@ -25,16 +25,24 @@ using System.Threading.Tasks;
 // cima dos keyframes da trilha (posicao/rotacao somam delta, escala-y multiplica
 // fator); avisos de movimento no conferir (nunca erros); validador de recorte;
 // limpeza de ilhas fechadas; recalculo de pivos; JA_PRONTO com versao do motor
-// + hash de conteudo de roteiro, PNGs e sidecars. Escala no roteiro continua em
-// por cento (aceita decimal de 1 casa, ex. 100.5); por dentro e permil inteiro
-// (100 = 1000), pra respiracao de 0,5% existir sem degrau de 1%.
+// + hash de conteudo de roteiro, PNGs e sidecars.
+// Etapa 4 Bloco 2 (Movimento, 2026-12-30): rotacao em centigraus (roteiro
+// aceita decimal, ex. 1.5); escala interna em centipercent (100 = 10000,
+// roteiro aceita 2 casas) pra respiracao nao andar em degraus; easing
+// liberado em twos (twos e amostragem, nao curva) + "segura" (pausa real)
+// e "mola" (spring deterministico com overshoot); macro "troca" com
+// antecipacao/overshoot/assentamento em escala-x/y ancorada no pivo;
+// respirar com fase por personagem+cena e entrada suave; caminhar recusa
+// marco que puxa de volta, exige "de" igual a base e aceita "termina
+// nome:parado"; fps configuravel (padrao 24) com tempos internos em
+// segundos (ciclo de respirar, slideshow, janela da troca).
 
 namespace Motor2D
 {
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.4.0"; // Bloco 1 (Seguranca): falsos verdes fechados, --estrito, hash de build, pivo dobradica
+        public const string Versao = "2.5.0"; // Bloco 2 (Movimento): centigraus, easing em twos + segura/mola, macro troca, respirar fora de fase, caminhar sem re, fps em segundos
     }
 
     // ============================== BITMAP ==============================
@@ -245,7 +253,7 @@ namespace Motor2D
         public bool TemPos; public int X, Y;
         public bool TemEscalaX; public int EscalaX;   // "escala N" grava X e Y; "escala N M" separa
         public bool TemEscalaY; public int EscalaY;   // marcos depois podem mexer num canal so (escala-x/escala-y)
-        public bool TemRotacao; public int Rotacao;
+        public bool TemRotacao; public int Rotacao; // centigraus (150 = 1,5 grau)
         public bool TemEspelho; public bool Espelho;
         public bool TemOpacidade; public int Opacidade; // 0..100, ausente = 100 (fade do Vigia)
         public string Easing;          // null = ausente
@@ -261,15 +269,18 @@ namespace Motor2D
     // veem marcos primitivos. Compoe por cima dos keyframes base da trilha.
     sealed class MacroTrilha
     {
-        public string Tipo; // "caminhar" ou "respirar"
+        public string Tipo; // "caminhar", "respirar" ou "troca"
         public int Inicio, Fim;
         // caminhar
         public int DeX, DeY, AteX, AteY, Passos;
         public List<string> Poses = new List<string>();
         public int BobPermil = 12;  // bob vertical: permil da altura renderizada (12 = 1,2%)
-        public int Inclinacao = 1;  // inclinacao alternada do passo, em graus
+        public int Inclinacao = 1;  // inclinacao alternada do passo, em graus (vira centigraus na expansao)
+        public string TerminaPose;  // "termina nome:parado": pose do ultimo quadro da caminhada
+        // troca
+        public string PoseAlvo;     // pose nova no quadro da troca (Inicio == Fim)
         // respirar
-        public int Ciclo = 64;          // quadros por ciclo
+        public int Ciclo = 0;           // quadros por ciclo; 0 = padrao em segundos (8/3 s = 64q a 24fps)
         public int AmplitudePermil = 5; // 5 = 0,5% de escala-y
     }
     sealed class Trilha
@@ -377,7 +388,7 @@ namespace Motor2D
             erro = "duracao sem unidade (use q ou s): " + tok;
             return false;
         }
-        public static readonly HashSet<string> Easings = new HashSet<string> { "corte", "linear", "entrada", "saida", "entrada-saida" };
+        public static readonly HashSet<string> Easings = new HashSet<string> { "corte", "linear", "entrada", "saida", "entrada-saida", "segura", "mola" };
         public static readonly HashSet<string> Pecas = new HashSet<string> { "cabeca", "braco", "perna", "mao", "tronco", "olho", "pescoco" };
         // interpolacao inteira, divisao em direcao a zero, pontas exatas
         public static int Interp(int a, int b, int num, int den, string easing, bool fluida)
@@ -400,35 +411,72 @@ namespace Motor2D
                     if (2 * n < d) v = dv * 2 * n * n / (d * d);
                     else v = dv - dv * 2 * (d - n) * (d - n) / (d * d);
                     break;
+                case "segura": return a; // pausa real: segura o valor ate a chave seguinte
+                case "mola":
+                    // spring deterministico: avanca, passa do alvo (overshoot ~12%
+                    // do deslocamento), volta e assenta. Tabela de ancoras do
+                    // restante em permil, interpolada linearmente; pontas exatas.
+                    v = dv * MolaProgressoPermil((int)(n * 1000 / d)) / 1000;
+                    break;
                 default: v = dv * n / d; break;
             }
             return a + (int)v;
         }
-        // Escala do roteiro em por cento ("100", "100.5") -> permil inteiro (1000, 1005).
-        // Uma casa decimal no maximo: a gramatica continua legivel e a conta, inteira.
-        public static bool EscalaPermil(string tok, out int permil)
+        // Progresso da mola em permil pra u = tempo normalizado 0..1000.
+        // Ancoras (u, progresso): passa de 1000 no overshoot e assenta em 1000.
+        static readonly int[][] MolaAncoras = {
+            new[] { 0, 0 }, new[] { 350, 1120 }, new[] { 600, 950 },
+            new[] { 800, 1020 }, new[] { 1000, 1000 } };
+        public static int MolaProgressoPermil(int u)
         {
-            permil = 0;
+            if (u <= 0) return 0;
+            if (u >= 1000) return 1000;
+            for (int i = 1; i < MolaAncoras.Length; i++)
+            {
+                if (u > MolaAncoras[i][0]) continue;
+                int u0 = MolaAncoras[i - 1][0], p0 = MolaAncoras[i - 1][1];
+                int u1 = MolaAncoras[i][0], p1 = MolaAncoras[i][1];
+                return p0 + (p1 - p0) * (u - u0) / (u1 - u0);
+            }
+            return 1000;
+        }
+        // Escala do roteiro em por cento ("100", "100.5", "100.55") -> centipercent
+        // inteiro (10000, 10050, 10055). Duas casas no maximo: gramatica legivel,
+        // conta inteira, respiracao sem degrau de 0,1%.
+        public static bool EscalaCenti(string tok, out int centi)
+        {
+            centi = 0;
             int dot = tok.IndexOf('.');
             if (dot < 0)
             {
                 int v;
                 if (!int.TryParse(tok, out v)) return false;
-                permil = v * 10;
+                centi = v * 100;
                 return true;
             }
             string ip = tok.Substring(0, dot), fp = tok.Substring(dot + 1);
-            if (fp.Length != 1) return false;
+            if (fp.Length < 1 || fp.Length > 2) return false;
             int a, b;
-            if (!int.TryParse(ip.Length == 0 ? "0" : ip, out a) || !int.TryParse(fp, out b)) return false;
-            permil = a * 10 + (a < 0 ? -b : b);
+            if (!int.TryParse(ip.Length == 0 || ip == "-" ? "0" : ip, out a) || !int.TryParse(fp, out b)) return false;
+            if (fp.Length == 1) b *= 10;
+            centi = a * 100 + (ip.StartsWith("-") ? -b : b);
             return true;
         }
-        public static string FormatarEscala(int permil)
+        public static string FormatarEscala(int centi)
         {
-            int inteiro = permil / 10, resto = permil % 10;
+            int inteiro = centi / 100, resto = Math.Abs(centi % 100);
             if (resto == 0) return inteiro.ToString();
-            return inteiro + "." + Math.Abs(resto);
+            if (resto % 10 == 0) return inteiro + "." + (resto / 10);
+            return inteiro + "." + resto.ToString("D2");
+        }
+        // Rotacao do roteiro em graus ("2", "1.5", "-0.25") -> centigraus inteiro.
+        public static bool RotacaoCentigraus(string tok, out int centigraus)
+        {
+            return EscalaCenti(tok, out centigraus); // mesma gramatica decimal de 2 casas
+        }
+        public static string FormatarRotacao(int centigraus)
+        {
+            return FormatarEscala(centigraus);
         }
         // Seno em permil, tabela fixa de grau em grau: macro deterministica em
         // qualquer plataforma, sem depender do libm.
@@ -622,9 +670,17 @@ namespace Motor2D
             var p = c.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             // macro: "- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses jesus:a jesus:b"
             //        "- 0q..144q respirar [ciclo 64q] [amplitude 5]"
+            //        "- 48q troca jesus:ensinando" (antecipacao/overshoot/assentamento)
             if (p.Length >= 2 && p[0].Contains("..") && (p[1] == "caminhar" || p[1] == "respirar"))
             {
                 trilha.Macros.Add(ParseMacro(ep, p, c));
+                return;
+            }
+            if (p.Length == 3 && p[1] == "troca")
+            {
+                int qt; string errt;
+                if (!Texto.Duracao(p[0], ep.Fps, out qt, out errt)) throw new Exception(errt);
+                trilha.Macros.Add(new MacroTrilha { Tipo = "troca", Inicio = qt, Fim = qt, PoseAlvo = p[2] });
                 return;
             }
             int q; string err;
@@ -639,14 +695,14 @@ namespace Motor2D
                 {
                     // "escala N" uniforme; "escala N M" = X=N, Y=M (por cento, 1 casa decimal ok)
                     int v;
-                    if (!Texto.EscalaPermil(p[i + 1], out v)) throw new Exception("escala invalida: " + p[i + 1]);
+                    if (!Texto.EscalaCenti(p[i + 1], out v)) throw new Exception("escala invalida: " + p[i + 1]);
                     ch.TemEscalaX = true; ch.EscalaX = v;
-                    if (i + 2 < p.Length && Texto.EscalaPermil(p[i + 2], out v)) { ch.TemEscalaY = true; ch.EscalaY = v; i += 3; }
+                    if (i + 2 < p.Length && Texto.EscalaCenti(p[i + 2], out v)) { ch.TemEscalaY = true; ch.EscalaY = v; i += 3; }
                     else { ch.TemEscalaY = true; ch.EscalaY = ch.EscalaX; i += 2; }
                 }
-                else if (p[i] == "escala-x") { int v; if (!Texto.EscalaPermil(p[i + 1], out v)) throw new Exception("escala-x invalida: " + p[i + 1]); ch.TemEscalaX = true; ch.EscalaX = v; i += 2; }
-                else if (p[i] == "escala-y") { int v; if (!Texto.EscalaPermil(p[i + 1], out v)) throw new Exception("escala-y invalida: " + p[i + 1]); ch.TemEscalaY = true; ch.EscalaY = v; i += 2; }
-                else if (p[i] == "rotacao") { ch.TemRotacao = true; ch.Rotacao = int.Parse(p[i + 1]); i += 2; }
+                else if (p[i] == "escala-x") { int v; if (!Texto.EscalaCenti(p[i + 1], out v)) throw new Exception("escala-x invalida: " + p[i + 1]); ch.TemEscalaX = true; ch.EscalaX = v; i += 2; }
+                else if (p[i] == "escala-y") { int v; if (!Texto.EscalaCenti(p[i + 1], out v)) throw new Exception("escala-y invalida: " + p[i + 1]); ch.TemEscalaY = true; ch.EscalaY = v; i += 2; }
+                else if (p[i] == "rotacao") { int v; if (!Texto.RotacaoCentigraus(p[i + 1], out v)) throw new Exception("rotacao invalida: " + p[i + 1]); ch.TemRotacao = true; ch.Rotacao = v; i += 2; }
                 else if (p[i] == "espelho") { ch.TemEspelho = true; ch.Espelho = p[i + 1] == "sim"; i += 2; }
                 else if (p[i] == "opacidade") { int v = int.Parse(p[i + 1]); if (v < 0 || v > 100) throw new Exception("opacidade fora de 0..100"); ch.TemOpacidade = true; ch.Opacidade = v; i += 2; }
                 else if (Texto.Easings.Contains(p[i])) { ch.Easing = p[i]; i += 1; }
@@ -675,6 +731,7 @@ namespace Motor2D
                         i++;
                         while (i < p.Length && p[i].Contains(":")) { m.Poses.Add(p[i]); i++; }
                     }
+                    else if (p[i] == "termina") { m.TerminaPose = p[i + 1]; i += 2; }
                     else if (p[i] == "bob") { m.BobPermil = int.Parse(p[i + 1]); i += 2; }
                     else if (p[i] == "inclinacao") { m.Inclinacao = int.Parse(p[i + 1]); i += 2; }
                     else throw new Exception("token desconhecido na macro caminhar: " + p[i]);
@@ -697,6 +754,7 @@ namespace Motor2D
                     else if (p[i] == "amplitude") { m.AmplitudePermil = int.Parse(p[i + 1]); i += 2; }
                     else throw new Exception("token desconhecido na macro respirar: " + p[i]);
                 }
+                if (m.Ciclo == 0) m.Ciclo = Math.Max(8, ep.Fps * 8 / 3); // padrao 8/3 s: 64q a 24fps, 80q a 30fps
                 if (m.Ciclo < 8) throw new Exception("ciclo de respirar curto demais (minimo 8q): " + c);
                 if (m.AmplitudePermil < 1 || m.AmplitudePermil > 20) throw new Exception("amplitude fora de 1..20 (permil): " + c);
             }
@@ -939,7 +997,8 @@ namespace Motor2D
                 ant = ch.Quadro;
                 if (ch.TemZoom && (ch.Zoom < 500 || ch.Zoom > 2000)) ep.Erros.Add("cena " + cena.Numero + ": zoom de chave fora de 500..2000");
                 if (twos && ch.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": chave de camera em quadro impar (twos)");
-                if (twos && ch.Easing != null && ch.Easing != "corte") ep.Erros.Add("cena " + cena.Numero + ": em twos o unico easing de camera e corte");
+                // easing liberado em twos: twos e amostragem (o desenho segura 2
+                // quadros), nao curva; a camera avalia em ones de qualquer jeito.
             }
             if (cena.CamModo != "travada" && (cena.CamChaves.Count == 0 || cena.CamChaves[0].Quadro != 0))
                 ep.Erros.Add("cena " + cena.Numero + ": camera sem chave no quadro 0");
@@ -974,12 +1033,13 @@ namespace Motor2D
                     if (ch.Quadro <= a2) ep.Erros.Add("cena " + cena.Numero + ": chaves da trilha fora de ordem");
                     a2 = ch.Quadro;
                     if (twos && ch.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": chave em quadro impar (twos)");
-                    if (twos && ch.Easing != null && ch.Easing != "corte" && !(ch.TemOpacidade && ch.Pose == null && !ch.TemPos && !ch.TemEscalaX && !ch.TemEscalaY && !ch.TemRotacao)) ep.Erros.Add("cena " + cena.Numero + ": em twos o unico easing de transform e corte");
-                    if (ch.TemEscalaX && (ch.EscalaX < 250 || ch.EscalaX > 4000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
-                    if (ch.TemEscalaY && (ch.EscalaY < 250 || ch.EscalaY > 4000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
-                    // personagem: pintura inteira em volta do pivo do pe, -15..15. Objeto: giro livre -360..360.
-                    if (ch.TemRotacao && ehObjeto && (ch.Rotacao < -360 || ch.Rotacao > 360)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + ")");
-                    if (ch.TemRotacao && !ehObjeto && (ch.Rotacao < -15 || ch.Rotacao > 15)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de personagem fora de -15..15 (" + tr.Personagem + ")");
+                    // easing liberado em twos (amostragem no quadro par, curva livre)
+                    if (ch.TemEscalaX && (ch.EscalaX < 2500 || ch.EscalaX > 40000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
+                    if (ch.TemEscalaY && (ch.EscalaY < 2500 || ch.EscalaY > 40000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
+                    // personagem: pintura inteira em volta do pivo do pe, -15..15 graus.
+                    // Objeto: giro livre -360..360. Por dentro, centigraus.
+                    if (ch.TemRotacao && ehObjeto && (ch.Rotacao < -36000 || ch.Rotacao > 36000)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + ")");
+                    if (ch.TemRotacao && !ehObjeto && (ch.Rotacao < -1500 || ch.Rotacao > 1500)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de personagem fora de -15..15 (" + tr.Personagem + ")");
                     if (ch.Pose != null && !ep.Acervo.ContainsKey(ch.Pose)) ep.Erros.Add("cena " + cena.Numero + ": pose ausente no acervo: " + ch.Pose);
                 }
                 // regra do Fernando: personagem nunca espelhado (faixa/relogio/tatuagem trocam de lado).
@@ -1349,17 +1409,18 @@ namespace Motor2D
                 // a camera vale para o personagem/objeto como vale para as camadas (plano de
                 // parallax 100): posicao e escala passam pelo mesmo zoom da janela lida
                 int wx, wy; double escZX, escZY;
-                // escX/escY vem em permil (1000 = 100%); escZX/escZY seguem em por cento,
-                // como sempre: numerador e denominador escalam juntos, double identico.
+                // escX/escY vem em centipercent (10000 = 100%); escZX/escZY seguem em
+                // por cento, como sempre: numerador e denominador escalam juntos
+                // (x10 exato), o quociente double e identico ao de antes.
                 if (kInteiro > 0)
                 {
                     wx = (int)Math.Round((x - camX) * 120.0 / kInteiro); wy = (int)Math.Round((y - camY) * 120.0 / kInteiro);
-                    escZX = escX * 12.0 / kInteiro; escZY = escY * 12.0 / kInteiro;
+                    escZX = escX * 12.0 / (kInteiro * 10); escZY = escY * 12.0 / (kInteiro * 10);
                 }
                 else
                 {
                     wx = (int)Math.Round((x - camX) * (double)zoom / 1000.0); wy = (int)Math.Round((y - camY) * (double)zoom / 1000.0);
-                    escZX = escX * (double)zoom / 10000.0; escZY = escY * (double)zoom / 10000.0;
+                    escZX = escX * (double)zoom / 100000.0; escZY = escY * (double)zoom / 100000.0;
                 }
                 DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, suave, outW, outH, opacidade, cena.Sombra);
             }
@@ -1435,7 +1496,9 @@ namespace Motor2D
             int pvx = info.PivoX, pvy = info.PivoY;
             bool uniforme = escX == escY;
             // caixa da pintura no espaco mestre (1080x1920 do cabecalho)
-            double cos = Math.Cos(rot * Math.PI / 180.0), sin = Math.Sin(rot * Math.PI / 180.0);
+            // rot em centigraus; grau inteiro usa a formula antiga bit a bit.
+            double graus = rot % 100 == 0 ? rot / 100 : rot / 100.0;
+            double cos = Math.Cos(graus * Math.PI / 180.0), sin = Math.Sin(graus * Math.PI / 180.0);
             int[] cx = { -pvx, src.W - 1 - pvx, -pvx, src.W - 1 - pvx };
             int[] cy = { -pvy, -pvy, src.H - 1 - pvy, src.H - 1 - pvy };
             double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
@@ -1920,9 +1983,16 @@ namespace Motor2D
             for (int i = 0; i + 1 < macros.Count; i++)
                 if (macros[i + 1].Inicio < macros[i].Fim)
                     ep.Erros.Add("cena " + cena.Numero + ": macros sobrepostas na trilha de " + tr.Personagem);
+            // trocas coladas brigam pelo assentamento (janela de 0,5s): erro claro
+            int janelaTroca = Math.Max(2, ep.Fps / 2);
+            var trocas = macros.FindAll(m => m.Tipo == "troca");
+            for (int i = 1; i < trocas.Count; i++)
+                if (trocas[i].Inicio - trocas[i - 1].Inicio < janelaTroca)
+                    ep.Erros.Add("cena " + cena.Numero + ": trocas de pose coladas na trilha de " + tr.Personagem + " (" + trocas[i - 1].Inicio + "q e " + trocas[i].Inicio + "q; minimo " + janelaTroca + "q entre elas)");
             foreach (var m in macros)
             {
                 string ctx = "cena " + cena.Numero + ": macro " + m.Tipo + " de " + tr.Personagem + " (" + m.Inicio + "q.." + m.Fim + "q)";
+                if (m.Tipo == "troca") { ExpandirTroca(ep, cena, tr, m, ctx); continue; }
                 if (m.Fim > cena.Duracao) { ep.Erros.Add(ctx + " passa da duracao da cena"); continue; }
                 if (twos && (m.Inicio % 2 != 0 || m.Fim % 2 != 0)) { ep.Erros.Add(ctx + " com trecho em quadro impar (twos)"); continue; }
                 // troca de pose manual dentro do trecho briga com a macro: erro claro.
@@ -1934,11 +2004,21 @@ namespace Motor2D
                     {
                         if (ch.Pose == null) continue;
                         if (ch.Quadro > m.Inicio && ch.Quadro < m.Fim) brigaPose = true;
-                        if (ch.Quadro == m.Inicio && m.Poses.Count > 0 && ch.Pose != m.Poses[0]) brigaPose = true;
+                        if (ch.Quadro == m.Inicio && m.Poses.Count > 0 && ch.Pose != m.Poses[0])
+                        {
+                            // pose "termina" da perna anterior terminando aqui nao e briga:
+                            // e o personagem parado entre uma caminhada e outra.
+                            bool terminaAnterior = false;
+                            foreach (var outra in macros)
+                                if (outra != m && outra.Tipo == "caminhar" && outra.Fim == m.Inicio && outra.TerminaPose == ch.Pose) terminaAnterior = true;
+                            if (!terminaAnterior) brigaPose = true;
+                        }
                     }
                 if (brigaPose) { ep.Erros.Add(ctx + " sobrepoe troca de pose manual no trecho; tire a troca manual ou encurte a macro"); continue; }
                 foreach (string pose in m.Poses)
                     if (!ep.Acervo.ContainsKey(pose)) ep.Erros.Add(ctx + " usa pose ausente no acervo: " + pose);
+                if (m.TerminaPose != null && !ep.Acervo.ContainsKey(m.TerminaPose))
+                    ep.Erros.Add(ctx + " termina em pose ausente no acervo: " + m.TerminaPose);
                 // canais base: respirar nao inventa personagem (pose/posicao vem da trilha);
                 // caminhar traz pose e posicao. Escala/rotacao/espelho ausentes no quadro 0
                 // ganham semente declarada (100/0/nao) so quando a macro comeca no quadro 0.
@@ -1957,12 +2037,43 @@ namespace Motor2D
                 bool precisaSemente = false;
                 if (!temPose && m.Tipo == "caminhar") { semente.Pose = m.Poses[0]; precisaSemente = true; }
                 if (!temPos && m.Tipo == "caminhar") { semente.TemPos = true; semente.X = m.DeX; semente.Y = m.DeY; precisaSemente = true; }
-                if (!temEscX) { semente.TemEscalaX = true; semente.EscalaX = 1000; precisaSemente = true; }
-                if (!temEscY) { semente.TemEscalaY = true; semente.EscalaY = 1000; precisaSemente = true; }
+                if (!temEscX) { semente.TemEscalaX = true; semente.EscalaX = 10000; precisaSemente = true; }
+                if (!temEscY) { semente.TemEscalaY = true; semente.EscalaY = 10000; precisaSemente = true; }
                 if (!temRot) { semente.TemRotacao = true; semente.Rotacao = 0; precisaSemente = true; }
                 if (precisaSemente) baseTr.Chaves.Add(semente);
                 baseTr.Chaves.AddRange(tr.Chaves);
                 baseTr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
+                if (m.Tipo == "caminhar")
+                {
+                    // "de" tem de bater com a posicao base no inicio: a macro e delta
+                    // sobre a base, entao de != base desloca o personagem sem avisar.
+                    if (temPos)
+                    {
+                        int bx0, by0, bex, bey, brot0; bool besp0;
+                        try
+                        {
+                            Avaliador.TransformEm(baseTr, m.Inicio, twos, out bx0, out by0, out bex, out bey, out brot0, out besp0);
+                            if (bx0 != m.DeX || by0 != m.DeY)
+                                ep.Erros.Add(ctx + " comeca em " + m.DeX + " " + m.DeY + " mas a trilha base esta em " + bx0 + " " + by0 + " no quadro " + m.Inicio + "q; ajuste o de ou a base");
+                        }
+                        catch (Exception ex) { ep.Erros.Add(ctx + ": " + ex.Message); }
+                    }
+                    // marco manual depois do fim puxando de volta pro inicio = volta
+                    // de re silenciosa (o personagem anda 420px e retorna deslizando).
+                    // Marco dentro de outra caminhada e a proxima perna, nao re.
+                    foreach (var ch in tr.Chaves)
+                    {
+                        if (!ch.TemPos || ch.Quadro <= m.Fim) continue;
+                        bool outraPerna = false;
+                        foreach (var outra in macros)
+                            if (outra != m && outra.Tipo == "caminhar" && ch.Quadro >= outra.Inicio && ch.Quadro <= outra.Fim) outraPerna = true;
+                        if (outraPerna) continue;
+                        long dDe = Math.Abs((long)ch.X - m.DeX) + Math.Abs((long)ch.Y - m.DeY);
+                        long dAte = Math.Abs((long)ch.X - m.AteX) + Math.Abs((long)ch.Y - m.AteY);
+                        if (dDe < dAte)
+                            ep.Erros.Add(ctx + ": marco " + ch.Quadro + "q em " + ch.X + " " + ch.Y + " puxa o personagem de volta pro inicio da caminhada (volta de re); se e retorno intencional, use outra macro caminhar");
+                    }
+                }
                 // quadros gerados: cadencia da exposicao + fronteiras de passo
                 var quadros = new SortedSet<int>();
                 for (int f = m.Inicio; f <= m.Fim; f += cadencia) quadros.Add(f);
@@ -1984,14 +2095,15 @@ namespace Motor2D
                     if (f == m.Inicio && m.Inicio == 0)
                     {
                         // sementes declaradas: canal que nao existia nasce aqui, visivel no expandir
-                        if (!temEscX) { g.TemEscalaX = true; g.EscalaX = 1000; }
-                        if (!temEscY && m.Tipo == "caminhar") { g.TemEscalaY = true; g.EscalaY = 1000; }
+                        if (!temEscX) { g.TemEscalaX = true; g.EscalaX = 10000; }
+                        if (!temEscY && m.Tipo == "caminhar") { g.TemEscalaY = true; g.EscalaY = 10000; }
                         if (!temRot && m.Tipo == "respirar") { g.TemRotacao = true; g.Rotacao = 0; }
                     }
                     if (m.Tipo == "caminhar")
                     {
                         int passo = PassoEm(m, fronteiras, f);
                         if (f == fronteiras[passo]) g.Pose = m.Poses[passo % m.Poses.Count];
+                        if (f == m.Fim && m.TerminaPose != null) g.Pose = m.TerminaPose; // nao congela no meio da passada
                         int caminhoX, caminhoY, bob, inclinacao;
                         CaminhoEm(ep, m, fronteiras, f, bescY, out caminhoX, out caminhoY, out bob, out inclinacao);
                         // composicao aditiva: base do quadro + delta da macro desde o inicio
@@ -2006,9 +2118,14 @@ namespace Motor2D
                         // respiracao: escala-y final = escala-y do keyframe x fator.
                         // forma 0..1000: 0 no inicio do ciclo, 1000 no meio (peito cheio),
                         // ancorado no pivo porque a escala gira em volta dele.
-                        int forma = (1000 - CosenoPermil(f - m.Inicio, m.Ciclo)) / 2;
+                        // Fase por hash de personagem+cena: ninguem respira em coro.
+                        // Entrada suave: amplitude rampa no primeiro ciclo (smoothstep).
+                        int fase = (int)(Fnv1a(tr.Personagem + "|" + cena.Numero) % (uint)m.Ciclo);
+                        int forma = (1000 - CosenoPermil(f - m.Inicio + fase, m.Ciclo)) / 2;
+                        int entrada = Math.Min(1000, (f - m.Inicio) * 1000 / m.Ciclo);
+                        int envelope = (int)((long)entrada * entrada * (3000 - 2 * entrada) / 1000000);
                         g.TemEscalaY = true;
-                        g.EscalaY = bescY + (int)((long)bescY * m.AmplitudePermil * forma / 1000000);
+                        g.EscalaY = bescY + (int)((long)bescY * m.AmplitudePermil * forma * envelope / 1000000000L);
                     }
                     geradas.Add(g);
                 }
@@ -2020,7 +2137,9 @@ namespace Motor2D
                     ChaveTrilha alvo = null;
                     foreach (var ch in tr.Chaves) if (ch.Quadro == g.Quadro) { alvo = ch; break; }
                     if (alvo == null) { tr.Chaves.Add(g); continue; }
-                    if (g.Pose != null) alvo.Pose = g.Pose;
+                    // pose ja presente na fronteira inicial (termina da perna anterior
+                    // ou abertura manual) fica: a caminhada nao atropela o quadro 0 dela
+                    if (g.Pose != null && !(g.Quadro == m.Inicio && alvo.Pose != null)) alvo.Pose = g.Pose;
                     if (g.TemPos) { alvo.TemPos = true; alvo.X = g.X; alvo.Y = g.Y; }
                     if (g.TemEscalaX) { alvo.TemEscalaX = true; alvo.EscalaX = g.EscalaX; }
                     if (g.TemEscalaY) { alvo.TemEscalaY = true; alvo.EscalaY = g.EscalaY; }
@@ -2030,6 +2149,54 @@ namespace Motor2D
             }
             foreach (var m in macros) if (m.Tipo == "caminhar") tr.TrechosCaminhar.Add(new[] { m.Inicio, m.Fim });
             tr.Macros.Clear();
+        }
+        static uint Fnv1a(string s)
+        {
+            uint h = 2166136261u;
+            foreach (char c in s) { h ^= (byte)c; h *= 16777619u; }
+            return h;
+        }
+        // Macro troca: antecipacao (achata), corte seco da pintura no quadro da
+        // troca com overshoot (estica), assentamento em 3 passos ate o fator
+        // 1000 exato. So escala-x/y ancorada no pivo: nenhuma malha deforma, a
+        // pintura continua inteira. Janela definida a 24fps e escalada por fps
+        // (tempos em segundos); chaves fora da cena sao descartadas.
+        static readonly int[][] TrocaTabela = {
+            // { deslocamento a 24fps, fator escala-y permil, fator escala-x permil }
+            new[] { -4, 965, 1020 }, new[] { -2, 940, 1035 }, new[] { 0, 1060, 970 },
+            new[] { 2, 985, 1008 }, new[] { 4, 1008, 996 }, new[] { 6, 1000, 1000 } };
+        static void ExpandirTroca(Episodio ep, Cena cena, Trilha tr, MacroTrilha m, string ctx)
+        {
+            bool twos = cena.Exposicao == "twos";
+            if (m.Inicio < 0 || m.Inicio >= cena.Duracao) { ep.Erros.Add(ctx + " fora da duracao da cena"); return; }
+            if (twos && m.Inicio % 2 != 0) { ep.Erros.Add(ctx + " em quadro impar (twos)"); return; }
+            if (!ep.Acervo.ContainsKey(m.PoseAlvo)) { ep.Erros.Add(ctx + " usa pose ausente no acervo: " + m.PoseAlvo); return; }
+            if (!CanalNascido(tr, m.Inicio, k => k.TemEscalaX) || !CanalNascido(tr, m.Inicio, k => k.TemEscalaY))
+            { ep.Erros.Add(ctx + " precisa de escala base nascida antes da troca"); return; }
+            var baseTr = new Trilha { Personagem = tr.Personagem, Ancora = tr.Ancora };
+            baseTr.Chaves.AddRange(tr.Chaves);
+            baseTr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
+            foreach (var linha in TrocaTabela)
+            {
+                int off = linha[0] * ep.Fps / 24;
+                if (twos && off % 2 != 0) off += off < 0 ? 1 : -1;
+                int f = m.Inicio + off;
+                if (f < 0 || f >= cena.Duracao) continue;
+                int bx, by, bescX, bescY, brot; bool besp;
+                try { Avaliador.TransformEm(baseTr, f, twos, out bx, out by, out bescX, out bescY, out brot, out besp); }
+                catch (Exception ex) { ep.Erros.Add(ctx + ": " + ex.Message); return; }
+                var g = new ChaveTrilha { Quadro = f, Easing = "corte" };
+                g.TemEscalaX = true; g.EscalaX = (int)((long)bescX * linha[2] / 1000);
+                g.TemEscalaY = true; g.EscalaY = (int)((long)bescY * linha[1] / 1000);
+                if (off == 0) g.Pose = m.PoseAlvo;
+                ChaveTrilha alvo = null;
+                foreach (var ch in tr.Chaves) if (ch.Quadro == f) { alvo = ch; break; }
+                if (alvo == null) { tr.Chaves.Add(g); continue; }
+                if (g.Pose != null) alvo.Pose = g.Pose;
+                alvo.TemEscalaX = true; alvo.EscalaX = g.EscalaX;
+                alvo.TemEscalaY = true; alvo.EscalaY = g.EscalaY;
+            }
+            tr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
         }
         static int CosenoPermil(int num, int den)
         {
@@ -2086,12 +2253,13 @@ namespace Motor2D
             int alturaRenderizada = 0;
             PoseInfo info;
             if (ep.Poses.TryGetValue(m.Poses[passo % m.Poses.Count], out info) && info.Img != null)
-                alturaRenderizada = (int)((long)info.Img.H * baseEscY / 1000);
+                alturaRenderizada = (int)((long)info.Img.H * baseEscY / 10000);
             int amp = (int)((long)alturaRenderizada * m.BobPermil / 1000);
             bob = -amp * Texto.SenoMeiaOndaPermil(f - f0, Math.Max(1, f1 - f0)) / 1000;
-            // inclinacao alternada no pivo, maxima no meio do passo
+            // inclinacao alternada no pivo, maxima no meio do passo, em centigraus
+            // (em graus inteiros ela so ligava e desligava: tique a cada passo)
             int sinal = passo % 2 == 0 ? 1 : -1;
-            inclinacao = sinal * (int)Math.Round(m.Inclinacao * Texto.SenoMeiaOndaPermil(f - f0, Math.Max(1, f1 - f0)) / 1000.0);
+            inclinacao = sinal * (int)Math.Round(m.Inclinacao * 100.0 * Texto.SenoMeiaOndaPermil(f - f0, Math.Max(1, f1 - f0)) / 1000.0);
         }
     }
 
@@ -2099,7 +2267,7 @@ namespace Motor2D
     // Avisos, nunca erros: CONFERENCIA_OK continua saindo e a ordem do roteiro e
     // soberana (nada de z-sort automatico). Limiares calibrados no guia de atuacao
     // e na revisao densa do episodio da Ovelha:
-    // - slideshow: elenco sem troca de pose e sem movimento relevante por >72q
+    // - slideshow: elenco sem troca de pose e sem movimento relevante por >3s
     // - salto/teleporte: pivo desloca >60px num passo de exposicao, ou escala
     //   muda >10% de uma vez
     // - moonwalk: deslocamento contra o olhar da pose, com zona morta de 20px
@@ -2144,12 +2312,12 @@ namespace Motor2D
             minX = minY = maxX = maxY = 0;
             PoseInfo info;
             if (a.Pose == null || !ep.Poses.TryGetValue(a.Pose, out info) || info.Img == null) return;
-            int esq = (int)((long)info.PivoX * a.EscX / 1000);
-            int dir = (int)((long)(info.Img.W - info.PivoX) * a.EscX / 1000);
+            int esq = (int)((long)info.PivoX * a.EscX / 10000);
+            int dir = (int)((long)(info.Img.W - info.PivoX) * a.EscX / 10000);
             if (a.Esp) { int t = esq; esq = dir; dir = t; }
             minX = a.X - esq; maxX = a.X + dir;
-            minY = a.Y - (int)((long)info.PivoY * a.EscY / 1000);
-            maxY = a.Y + (int)((long)(info.Img.H - info.PivoY) * a.EscY / 1000);
+            minY = a.Y - (int)((long)info.PivoY * a.EscY / 10000);
+            maxY = a.Y + (int)((long)(info.Img.H - info.PivoY) * a.EscY / 10000);
         }
         public static void Conferir(Episodio ep, Cena cena, int deslocGlobal)
         {
@@ -2222,8 +2390,8 @@ namespace Motor2D
                             || s[i].Pose != s[inicioTrecho].Pose
                             || Math.Abs(s[i].X - s[inicioTrecho].X) > 6
                             || Math.Abs(s[i].Y - s[inicioTrecho].Y) > 6
-                            || Math.Abs(s[i].Rot - s[inicioTrecho].Rot) >= 2
-                            || Math.Abs(s[i].EscY - s[inicioTrecho].EscY) > 30;
+                            || Math.Abs(s[i].Rot - s[inicioTrecho].Rot) >= 200
+                            || Math.Abs(s[i].EscY - s[inicioTrecho].EscY) > 300;
                         if (mexeu)
                         {
                             int fimTrecho = i == s.Count ? cena.Duracao : s[i].Quadro;
@@ -2231,7 +2399,7 @@ namespace Motor2D
                             inicioTrecho = Math.Min(i, s.Count - 1);
                         }
                     }
-                    if (piorTrecho > 72) parados.Add(tr.Personagem + " (" + piorTrecho + "q)");
+                    if (piorTrecho > 3 * ep.Fps) parados.Add(tr.Personagem + " (" + piorTrecho + "q)");
                 }
                 // --- corte pelo quadro em TODO quadro, com a camera daquele quadro
                 // (pan/zoom animados incluidos): so avisa se ficar fora do mesmo lado a
@@ -2270,7 +2438,7 @@ namespace Motor2D
                 }
             }
             if (parados.Count > 0)
-                ep.Avisos.Add("AVISO cena " + cena.Numero + ": slideshow (sem troca de pose nem movimento relevante por mais de 72q): " + string.Join(", ", parados));
+                ep.Avisos.Add("AVISO cena " + cena.Numero + ": slideshow (sem troca de pose nem movimento relevante por mais de 3s): " + string.Join(", ", parados));
             // --- escala x profundidade e z-index x pe (pares, amostragem a cada 12q)
             var escalaAvisada = new HashSet<string>();
             var zAvisado = new HashSet<string>();
@@ -2300,8 +2468,8 @@ namespace Motor2D
                             && Math.Abs(ai.Y - aj.Y) <= 160
                             && Math.Min(pi.Img.H, pj.Img.H) * 100 >= 85 * Math.Max(pi.Img.H, pj.Img.H))
                         {
-                            int altI = (int)((long)pi.Img.H * ai.EscY / 1000);
-                            int altJ = (int)((long)pj.Img.H * aj.EscY / 1000);
+                            int altI = (int)((long)pi.Img.H * ai.EscY / 10000);
+                            int altJ = (int)((long)pj.Img.H * aj.EscY / 10000);
                             if (altJ > 0 && altI * 100 < 72 * altJ)
                             {
                                 string chave = ti.Personagem + "|" + tj.Personagem;
@@ -3066,7 +3234,7 @@ namespace Motor2D
             }
             else if (ch.TemEscalaX) sb.Append(" escala-x ").Append(Texto.FormatarEscala(ch.EscalaX));
             else if (ch.TemEscalaY) sb.Append(" escala-y ").Append(Texto.FormatarEscala(ch.EscalaY));
-            if (ch.TemRotacao) sb.Append(" rotacao ").Append(ch.Rotacao);
+            if (ch.TemRotacao) sb.Append(" rotacao ").Append(Texto.FormatarRotacao(ch.Rotacao));
             if (ch.TemEspelho) sb.Append(ch.Espelho ? " espelho sim" : " espelho nao");
             if (ch.TemOpacidade) sb.Append(" opacidade ").Append(ch.Opacidade);
             if (ch.Easing != null) sb.Append(' ').Append(ch.Easing);

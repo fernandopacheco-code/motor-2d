@@ -400,7 +400,7 @@ namespace Motor2DEditor
             if (ch.TemEscalaX && ch.TemEscalaY) partes.Add(ch.EscalaX == ch.EscalaY ? "escala " + Texto.FormatarEscala(ch.EscalaX) : "escala " + Texto.FormatarEscala(ch.EscalaX) + " " + Texto.FormatarEscala(ch.EscalaY));
             else if (ch.TemEscalaX) partes.Add("escala-x " + Texto.FormatarEscala(ch.EscalaX));
             else if (ch.TemEscalaY) partes.Add("escala-y " + Texto.FormatarEscala(ch.EscalaY));
-            if (ch.TemRotacao) partes.Add("rotacao " + ch.Rotacao);
+            if (ch.TemRotacao) partes.Add("rotacao " + Texto.FormatarRotacao(ch.Rotacao));
             if (ch.TemEspelho) partes.Add(ch.Espelho ? "espelho sim" : "espelho nao");
             if (ch.Easing != null) partes.Add(ch.Easing);
             return ch.Quadro + "q — " + string.Join(" · ", partes);
@@ -418,7 +418,7 @@ namespace Motor2DEditor
             TxtX.Text = ch.TemPos ? ch.X.ToString() : "";
             TxtY.Text = ch.TemPos ? ch.Y.ToString() : "";
             TxtEsc.Text = ch.TemEscalaX && ch.TemEscalaY ? (ch.EscalaX == ch.EscalaY ? Texto.FormatarEscala(ch.EscalaX) : Texto.FormatarEscala(ch.EscalaX) + " " + Texto.FormatarEscala(ch.EscalaY)) : "";
-            TxtRot.Text = ch.TemRotacao ? ch.Rotacao.ToString() : "";
+            TxtRot.Text = ch.TemRotacao ? Texto.FormatarRotacao(ch.Rotacao) : "";
             AtualizarPrevia();
         }
 
@@ -454,12 +454,13 @@ namespace Motor2DEditor
             if (int.TryParse(TxtY.Text, out v)) { ch.TemPos = true; ch.Y = v; }
             var partesEsc = TxtEsc.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             int ve;
-            if (partesEsc.Length >= 1 && Texto.EscalaPermil(partesEsc[0], out ve))
+            if (partesEsc.Length >= 1 && Texto.EscalaCenti(partesEsc[0], out ve))
             {
                 ch.TemEscalaX = true; ch.EscalaX = ve;
-                ch.TemEscalaY = true; ch.EscalaY = partesEsc.Length >= 2 && Texto.EscalaPermil(partesEsc[1], out ve) ? ve : ch.EscalaX;
+                ch.TemEscalaY = true; ch.EscalaY = partesEsc.Length >= 2 && Texto.EscalaCenti(partesEsc[1], out ve) ? ve : ch.EscalaX;
             }
-            if (int.TryParse(TxtRot.Text, out v)) { ch.TemRotacao = true; ch.Rotacao = v; }
+            int vr;
+            if (Texto.RotacaoCentigraus(TxtRot.Text.Trim(), out vr)) { ch.TemRotacao = true; ch.Rotacao = vr; }
             string pose = LstPoses.SelectedItem as string;
             if (pose != null) ch.Pose = pose;
             if (ch.Easing == null) ch.Easing = "corte";

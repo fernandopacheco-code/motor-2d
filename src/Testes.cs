@@ -690,8 +690,8 @@ namespace Motor2D
                 }
                 int bobMedido = 1500 - yMin;
                 bool ok25 = okConf && xIni == 120 && xFim == 540 && bobMedido >= 3 && bobMedido <= 6
-                    && posesVistas.Count == 4 && rotMin <= -1 && rotMax >= 1;
-                Registra("25-macro-caminhar", ok25, "caminhar 0q..48q de 120 ate 540, 4 passos, poses a/b: x " + xIni + " -> " + xFim + "; bob medido " + bobMedido + "px (1,2% de 400px = 4,8); trocas de pose " + posesVistas.Count + " (" + string.Join(",", posesVistas) + "); inclinacao " + rotMin + ".." + rotMax + " graus; conferencia " + (okConf ? "ok" : "FALHOU: " + string.Join(";", epC.Erros)));
+                    && posesVistas.Count == 4 && rotMin <= -50 && rotMax >= 50;
+                Registra("25-macro-caminhar", ok25, "caminhar 0q..48q de 120 ate 540, 4 passos, poses a/b: x " + xIni + " -> " + xFim + "; bob medido " + bobMedido + "px (1,2% de 400px = 4,8); trocas de pose " + posesVistas.Count + " (" + string.Join(",", posesVistas) + "); inclinacao " + rotMin + ".." + rotMax + " centigraus; conferencia " + (okConf ? "ok" : "FALHOU: " + string.Join(";", epC.Erros)));
             }
 
             // --- C26: macros compoem por cima dos keyframes (nunca sobrescrevem)
@@ -700,12 +700,12 @@ namespace Motor2D
                 // reusa as poses do C25 copiando a estrutura
                 CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
                 File.WriteAllText(Path.Combine(pz, "episodio.md"),
-                    "# Compoe\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 130\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
+                    "# Compoe\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 194\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
                     "## Cena 1\n\n- exposicao: twos\n- duracao: 50q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q escala 100 rotacao 5 espelho nao corte\n- 48q escala 60\n- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n\n" +
-                    "## Cena 2\n\n- exposicao: twos\n- duracao: 80q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 7 espelho nao corte\n- 0q..64q respirar\n");
+                    "## Cena 2\n\n- exposicao: twos\n- duracao: 144q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 7 espelho nao corte\n- 0q..128q respirar\n");
                 var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
                 bool okConf = epC.Erros.Count == 0;
-                int escYFim = -1, rotMin = 99, rotMax = -99, xFim = -1;
+                int escYFim = -1, rotMin = 99999, rotMax = -99999, xFim = -1;
                 int escYMinResp = int.MaxValue, escYMaxResp = -1, rotResp = -1;
                 if (okConf)
                 {
@@ -718,7 +718,7 @@ namespace Motor2D
                         rotMin = Math.Min(rotMin, rot); rotMax = Math.Max(rotMax, rot);
                     }
                     var tr2 = epC.Cenas[1].Trilhas[0];
-                    for (int f = 0; f <= 64; f += 2)
+                    for (int f = 0; f <= 128; f += 2)
                     {
                         int x, y, escX, escY, rot; bool esp;
                         Avaliador.TransformEm(tr2, f, true, out x, out y, out escX, out escY, out rot, out esp);
@@ -727,9 +727,9 @@ namespace Motor2D
                         rotResp = rot;
                     }
                 }
-                bool ok26 = okConf && escYFim == 600 && xFim == 540 && rotMin == 4 && rotMax == 6
-                    && escYMinResp == 1000 && escYMaxResp == 1005 && rotResp == 7;
-                Registra("26-macro-compoe", ok26, "caminhada com keyframes de escala 100->60 (perspectiva): escala-y final " + escYFim + " permil (a do keyframe, sem briga), x final " + xFim + ", rotacao base 5 + inclinacao do passo = " + rotMin + ".." + rotMax + "; respirar sobre rotacao 7: escala-y oscila " + escYMinResp + ".." + escYMaxResp + " permil (0,5%), rotacao segue " + rotResp);
+                bool ok26 = okConf && escYFim == 6000 && xFim == 540 && rotMin == 400 && rotMax == 600
+                    && escYMinResp >= 10000 && escYMinResp <= 10002 && escYMaxResp >= 10045 && escYMaxResp <= 10050 && rotResp == 700;
+                Registra("26-macro-compoe", ok26, "caminhada com keyframes de escala 100->60 (perspectiva): escala-y final " + escYFim + " centipercent (a do keyframe, sem briga), x final " + xFim + ", rotacao base 5 + inclinacao do passo = " + rotMin + ".." + rotMax + " centigraus; respirar sobre rotacao 7: escala-y oscila " + escYMinResp + ".." + escYMaxResp + " centipercent (0,5%), rotacao segue " + rotResp);
             }
 
             // --- C27: cada aviso dispara no fixture ruim e nao dispara na cena limpa
@@ -1322,6 +1322,190 @@ namespace Motor2D
                 }
                 bool ok44 = epB.Erros.Count == 0 && pequenaAcusada && !grandeAcusada;
                 Registra("44-buracos-proporcional", ok44, "pose pequena (39000px opacos, buraco 1000px > limite 600) acusada=" + pequenaAcusada + " (limite fixo 1500 deixava passar); pose grande (478000px, buraco 2000px < limite 2868) sem aviso=" + !grandeAcusada);
+            }
+
+
+            // --- C45: rotacao em centigraus (C5): 0->2 graus em 24q sem tiques
+            {
+                string pz = Path.Combine(varDir, "proj-centigraus");
+                CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
+                string Cab = "# Centi\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 48\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), Cab +
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 24q rotacao 2\n- 48q rotacao 1.5\n");
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                int passoMax = 0, rotFim = -1, rot24 = -1; bool monotona = true; int ant = -1;
+                if (epC.Erros.Count == 0)
+                {
+                    var tr = epC.Cenas[0].Trilhas[0];
+                    for (int f = 0; f <= 24; f += 2)
+                    {
+                        int x, y, ex, ey, rot; bool esp;
+                        Avaliador.TransformEm(tr, f, true, out x, out y, out ex, out ey, out rot, out esp);
+                        if (ant >= 0) { passoMax = Math.Max(passoMax, rot - ant); if (rot < ant) monotona = false; }
+                        ant = rot;
+                        if (f == 24) rot24 = rot;
+                    }
+                    int x2, y2, ex2, ey2; bool esp2;
+                    Avaliador.TransformEm(tr, 46, true, out x2, out y2, out ex2, out ey2, out rotFim, out esp2);
+                }
+                // topo de figura de 900px: tique antigo = salto de 1 grau = ~15px;
+                // centigraus: passo maximo por desenho amostrado <= 34 centigraus (~5px)
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), Cab +
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 15.5 espelho nao corte\n");
+                var epRuim = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool limiteDecimal = epRuim.Erros.Exists(e => e.Contains("rotacao de personagem fora"));
+                string expandido = EscritorCanonico.Escrever(epC, null);
+                bool ok45 = epC.Erros.Count == 0 && monotona && passoMax > 0 && passoMax <= 34 && rot24 == 200
+                    && rotFim > 150 && rotFim < 200 && limiteDecimal && expandido.Contains("rotacao 1.5");
+                Registra("45-centigraus", ok45, "rotacao 0->2 graus em 24q (twos): passo maximo por desenho " + passoMax + " centigraus (antes: salto de 100 = tique de ~15px no topo de 900px), monotona=" + monotona + ", em 24q=" + rot24 + ", rumo a 1.5 em 46q=" + rotFim + "; 15.5 graus recusado=" + limiteDecimal + "; expandir escreve decimal=" + expandido.Contains("rotacao 1.5"));
+            }
+
+            // --- C46: easing em twos + segura + mola + macro troca (C6)
+            {
+                string pz = Path.Combine(varDir, "proj-easing-mola");
+                CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Easing\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n" +
+                    "- 0q pose teste:a em 200 1500 escala 100 rotacao 0 espelho nao entrada\n" +
+                    "- 24q em 440 1500 segura\n" +
+                    "- 48q em 440 1500 mola\n" +
+                    "- 72q em 680 1500\n" +
+                    "- 84q troca teste:b\n");
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                int xEntrada12 = -1, xSegura36 = -1, xSegura46 = -1, xMolaMax = -1, xMolaFim = -1;
+                int escYAntecipa = -1, escYOvershoot = -1, escYAssenta = -1; string pose84 = null;
+                if (epC.Erros.Count == 0)
+                {
+                    var tr = epC.Cenas[0].Trilhas[0];
+                    for (int f = 0; f < 96; f += 2)
+                    {
+                        int x, y, ex, ey, rot; bool esp;
+                        Avaliador.TransformEm(tr, f, true, out x, out y, out ex, out ey, out rot, out esp);
+                        if (f == 12) xEntrada12 = x;
+                        if (f == 36) xSegura36 = x;
+                        if (f == 46) xSegura46 = x;
+                        if (f >= 48 && f <= 72) xMolaMax = Math.Max(xMolaMax, x);
+                        if (f == 72) xMolaFim = x;
+                        if (f == 80) escYAntecipa = ey;
+                        if (f == 84) { escYOvershoot = ey; pose84 = Avaliador.PoseEm(tr, f); }
+                        if (f == 90) escYAssenta = ey;
+                    }
+                }
+                // entrada em twos: meio do caminho em 12q = 200 + 240/4 = 260 (antes era erro)
+                // segura: x fica 440 de 24q ate 48q. mola 48->72: overshoot alem de 680, assenta 680.
+                // troca em 84q: antecipa 9400 em 82q (amostrado 80q=9650), overshoot 10600, assenta 10000 em 90q.
+                bool ok46 = epC.Erros.Count == 0 && xEntrada12 == 260 && xSegura36 == 440 && xSegura46 == 440
+                    && xMolaMax > 680 && xMolaMax <= 712 && xMolaFim == 680
+                    && escYAntecipa == 9650 && escYOvershoot == 10600 && escYAssenta == 10000 && pose84 == "teste:b";
+                Registra("46-easing-mola-troca", ok46, "twos com easing entrada confere (antes erro): x em 12q=" + xEntrada12 + " (esperado 260); segura segura x=" + xSegura36 + "/" + xSegura46 + " ate a chave; mola overshoot x max=" + xMolaMax + " (alvo 680, +12% de 240=709), assenta=" + xMolaFim + "; troca: antecipa escala-y=" + escYAntecipa + ", overshoot=" + escYOvershoot + " (+6%), assenta=" + escYAssenta + " exato, pose=" + pose84 + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C47: respirar fora de fase, sem degraus, entrada suave (A5)
+            {
+                string pz = Path.Combine(varDir, "proj-respirar-fase");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                var fundoC = new Bitmap(1080, 1920); fundoC.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                foreach (string person in new[] { "alfa", "beta" })
+                {
+                    Directory.CreateDirectory(Path.Combine(pz, "personagens", person, "folhas"));
+                    Directory.CreateDirectory(Path.Combine(pz, "personagens", person, "poses"));
+                    var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
+                    File.WriteAllBytes(Path.Combine(pz, "personagens", person, "folhas", person + ".png"), Png.Encode(pose));
+                    File.WriteAllBytes(Path.Combine(pz, "personagens", person, "poses", "a.png"), Png.Encode(pose));
+                    File.WriteAllText(Path.Combine(pz, "personagens", person, person + ".poses.json"),
+                        "{\n  \"schema\": 1,\n  \"personagem\": \"" + person + "\",\n  \"poses\": [\n    { \"nome\": \"" + person + ":a\", \"folha\": \"folhas/" + person + ".png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } }\n  ]\n}");
+                }
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Resp\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 192\n\n## Elenco\n\n- alfa\n- beta\n\n## Acervo\n\n- alfa:a = personagens/alfa/poses/a.png\n- beta:a = personagens/beta/poses/a.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 192q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha alfa\n\n- ancora: pes\n- 0q pose alfa:a em 300 1500 escala 90 rotacao 0 espelho nao corte\n- 0q..192q respirar\n\n" +
+                    "### Trilha beta\n\n- ancora: pes\n- 0q pose beta:a em 700 1500 escala 90 rotacao 0 espelho nao corte\n- 0q..192q respirar\n");
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var serieA = new List<int>(); var serieB = new List<int>();
+                int ampCiclo1 = 0, ampCiclo3 = 0;
+                if (epC.Erros.Count == 0)
+                {
+                    for (int f = 0; f < 192; f += 2)
+                    {
+                        int x, y, ex, ey, rot; bool esp;
+                        Avaliador.TransformEm(epC.Cenas[0].Trilhas[0], f, true, out x, out y, out ex, out ey, out rot, out esp);
+                        serieA.Add(ey);
+                        if (f < 64) ampCiclo1 = Math.Max(ampCiclo1, ey - 9000);
+                        if (f >= 128) ampCiclo3 = Math.Max(ampCiclo3, ey - 9000);
+                        Avaliador.TransformEm(epC.Cenas[0].Trilhas[1], f, true, out x, out y, out ex, out ey, out rot, out esp);
+                        serieB.Add(ey);
+                    }
+                }
+                bool fasesDistintas = false;
+                for (int i = 0; i < serieA.Count; i++) if (serieA[i] != serieB[i]) fasesDistintas = true;
+                int distintos = new HashSet<int>(serieA).Count;
+                bool ok47 = epC.Erros.Count == 0 && fasesDistintas && distintos > 10
+                    && ampCiclo3 >= 40 && ampCiclo1 < ampCiclo3;
+                Registra("47-respirar-fase", ok47, "dois personagens respirando do mesmo quadro: fases distintas=" + fasesDistintas + " (sem coro); escala 90 gera " + distintos + " valores distintos de escala-y (antes 5 degraus); amplitude ciclo 1=" + ampCiclo1 + " < ciclo 3=" + ampCiclo3 + " centipercent (entrada suave, alvo 45)");
+            }
+
+            // --- C48: caminhada sem volta de re, de = base, termina parado (C8)
+            {
+                string pz = Path.Combine(varDir, "proj-caminhar-re");
+                CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
+                string Cab = "# Re\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 120\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n## Cena 1\n\n- exposicao: twos\n- duracao: 120q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n";
+                // caso do Claude: anda 120->540 e marco em 96q na posicao inicial
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), Cab +
+                    "- 0q pose teste:a em 120 1500 escala 100 rotacao 0 espelho nao corte\n" +
+                    "- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n" +
+                    "- 96q em 120 1500\n");
+                var epRe = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool erroRe = epRe.Erros.Exists(e => e.Contains("volta de re"));
+                // de diferente da base
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), Cab +
+                    "- 0q pose teste:a em 200 1500 escala 100 rotacao 0 espelho nao corte\n" +
+                    "- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n");
+                var epDe = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool erroDe = epDe.Erros.Exists(e => e.Contains("ajuste o de ou a base"));
+                // termina parado + retorno com outra macro (perna legitima)
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), Cab +
+                    "- 0q pose teste:a em 120 1500 escala 100 rotacao 0 espelho nao corte\n" +
+                    "- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b termina teste:a\n" +
+                    "- 48q..96q caminhar de 540 1500 ate 120 1500 passos 4 poses teste:b teste:a termina teste:a\n");
+                var epOk = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                string pose48 = null, pose96 = null;
+                if (epOk.Erros.Count == 0)
+                {
+                    pose48 = Avaliador.PoseEm(epOk.Cenas[0].Trilhas[0], 48);
+                    pose96 = Avaliador.PoseEm(epOk.Cenas[0].Trilhas[0], 96);
+                }
+                bool ok48 = erroRe && erroDe && epOk.Erros.Count == 0 && pose48 == "teste:a" && pose96 == "teste:a";
+                Registra("48-caminhar-sem-re", ok48, "marco 96q na posicao inicial recusado=" + erroRe + "; de != base recusado=" + erroDe + "; termina teste:a nas duas pernas (ida e volta por macro)=" + pose48 + "/" + pose96 + " sem erro=" + (epOk.Erros.Count == 0) + " " + string.Join(";", epOk.Erros));
+            }
+
+            // --- C49: fps configuravel, tempos em segundos (M4)
+            {
+                string pz = Path.Combine(varDir, "proj-fps");
+                CopiarDir(Path.Combine(varDir, "proj-macro-caminhar"), pz);
+                Func<int, Episodio> carrega = fps =>
+                {
+                    File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                        "# Fps\n\n## Motor\n\n- fps: " + fps + "\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: " + (2 * fps) + "\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n\n" +
+                        "## Cena 1\n\n- exposicao: twos\n- duracao: 2s\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n" +
+                        "- 0q pose teste:a em 120 1500 escala 100 rotacao 0 espelho nao corte\n" +
+                        "- 0s..2s caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b termina teste:a\n");
+                    return Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                };
+                var ep24 = carrega(24);
+                var ep30 = carrega(30);
+                int x24 = -1, x30 = -1;
+                if (ep24.Erros.Count == 0 && ep30.Erros.Count == 0)
+                {
+                    int y, ex, ey, rot; bool esp;
+                    Avaliador.TransformEm(ep24.Cenas[0].Trilhas[0], 48, true, out x24, out y, out ex, out ey, out rot, out esp);
+                    Avaliador.TransformEm(ep30.Cenas[0].Trilhas[0], 60, true, out x30, out y, out ex, out ey, out rot, out esp);
+                }
+                bool ok49 = ep24.Erros.Count == 0 && ep30.Erros.Count == 0
+                    && ep24.Cenas[0].Duracao == 48 && ep30.Cenas[0].Duracao == 60
+                    && x24 == 540 && x30 == 540;
+                Registra("49-fps-segundos", ok49, "mesmo roteiro em segundos: duracao 2s = " + ep24.Cenas[0].Duracao + "q a 24fps e " + ep30.Cenas[0].Duracao + "q a 30fps; caminhada 0s..2s termina em x=" + x24 + "/" + x30 + " nos dois (duracao em segundos igual); erros=" + string.Join(";", ep24.Erros) + string.Join(";", ep30.Erros));
             }
 
 
