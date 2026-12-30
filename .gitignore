@@ -1,0 +1,10 @@
+bin/
+obj/
+.dotnet/
+app/
+app-editor/
+saida/
+quadros/
+*.mp4
+*.bak
+*.muse-github-snapshot-sync.json
