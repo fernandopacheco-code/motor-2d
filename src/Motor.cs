@@ -34,7 +34,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.1.0";
+        public const string Versao = "2.2.0";
     }
 
     // ============================== BITMAP ==============================
@@ -247,6 +247,7 @@ namespace Motor2D
         public bool TemEscalaY; public int EscalaY;   // marcos depois podem mexer num canal so (escala-x/escala-y)
         public bool TemRotacao; public int Rotacao;
         public bool TemEspelho; public bool Espelho;
+        public bool TemOpacidade; public int Opacidade; // 0..100, ausente = 100 (fade do Vigia)
         public string Easing;          // null = ausente
     }
     sealed class ChaveCamera { public int Quadro; public int X, Y; public bool TemZoom; public int Zoom; public string Easing; }
@@ -274,6 +275,7 @@ namespace Motor2D
         public int Numero;
         public string Exposicao = "twos";
         public string Amostragem = "vizinho"; // "vizinho" (padrao, bit a bit) ou "suave" (bilinear)
+        public bool Sombra = true; // "sombra: nao" desliga a sombra oval assada nos PNGs (cena aerea/ceu)
         public int Duracao;
         public string TransicaoTipo = "corte"; public int TransicaoQuadros;
         public List<Camada> Camadas = new List<Camada>();
@@ -525,6 +527,7 @@ namespace Motor2D
         static void ParseCenaProp(Episodio ep, Cena cena, string c)
         {
             if (c.StartsWith("exposicao:")) { cena.Exposicao = c.Substring(10).Trim(); if (cena.Exposicao != "twos" && cena.Exposicao != "fluida") throw new Exception("exposicao invalida"); }
+            else if (c.StartsWith("sombra:")) { string v = c.Substring(7).Trim(); if (v != "sim" && v != "nao") throw new Exception("sombra invalida (sim ou nao)"); cena.Sombra = v == "sim"; }
             else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave") throw new Exception("amostragem invalida (vizinho ou suave)"); }
             else if (c.StartsWith("duracao:"))
             {
@@ -623,6 +626,7 @@ namespace Motor2D
                 else if (p[i] == "escala-y") { int v; if (!Texto.EscalaPermil(p[i + 1], out v)) throw new Exception("escala-y invalida: " + p[i + 1]); ch.TemEscalaY = true; ch.EscalaY = v; i += 2; }
                 else if (p[i] == "rotacao") { ch.TemRotacao = true; ch.Rotacao = int.Parse(p[i + 1]); i += 2; }
                 else if (p[i] == "espelho") { ch.TemEspelho = true; ch.Espelho = p[i + 1] == "sim"; i += 2; }
+                else if (p[i] == "opacidade") { int v = int.Parse(p[i + 1]); if (v < 0 || v > 100) throw new Exception("opacidade fora de 0..100"); ch.TemOpacidade = true; ch.Opacidade = v; i += 2; }
                 else if (Texto.Easings.Contains(p[i])) { ch.Easing = p[i]; i += 1; }
                 else throw new Exception("token desconhecido na trilha: " + p[i]);
             }
@@ -882,7 +886,7 @@ namespace Motor2D
                     if (ch.Quadro <= a2) ep.Erros.Add("cena " + cena.Numero + ": chaves da trilha fora de ordem");
                     a2 = ch.Quadro;
                     if (twos && ch.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": chave em quadro impar (twos)");
-                    if (twos && ch.Easing != null && ch.Easing != "corte") ep.Erros.Add("cena " + cena.Numero + ": em twos o unico easing de transform e corte");
+                    if (twos && ch.Easing != null && ch.Easing != "corte" && !(ch.TemOpacidade && ch.Pose == null && !ch.TemPos && !ch.TemEscalaX && !ch.TemEscalaY && !ch.TemRotacao)) ep.Erros.Add("cena " + cena.Numero + ": em twos o unico easing de transform e corte");
                     if (ch.TemEscalaX && (ch.EscalaX < 250 || ch.EscalaX > 4000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
                     if (ch.TemEscalaY && (ch.EscalaY < 250 || ch.EscalaY > 4000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
                     // personagem: pintura inteira em volta do pivo do pe, -15..15. Objeto: giro livre -360..360.
@@ -988,6 +992,7 @@ namespace Motor2D
         {
             public Func<ChaveTrilha, bool> Tem;
             public Func<ChaveTrilha, int> Val;
+            public bool ForcarLinear; // opacidade: fade suave sempre, sem easing no roteiro
         }
         static int EvalCanal(Trilha tr, int f, Canal canal, bool twos)
         {
@@ -1003,6 +1008,7 @@ namespace Motor2D
             string easing = a.Easing;
             if (easing == null) { for (int i = idx; i >= 0; i--) if (tr.Chaves[i].Easing != null) { easing = tr.Chaves[i].Easing; break; } }
             if (easing == null) easing = "corte";
+            if (canal.ForcarLinear) easing = "linear";
             return Texto.Interp(canal.Val(a), canal.Val(b), fEff - a.Quadro, b.Quadro - a.Quadro, easing, !twos);
         }
         static readonly Canal CanalX = new Canal { Tem = k => k.TemPos, Val = k => k.X };
@@ -1010,6 +1016,7 @@ namespace Motor2D
         static readonly Canal CanalEscX = new Canal { Tem = k => k.TemEscalaX, Val = k => k.EscalaX };
         static readonly Canal CanalEscY = new Canal { Tem = k => k.TemEscalaY, Val = k => k.EscalaY };
         static readonly Canal CanalRot = new Canal { Tem = k => k.TemRotacao, Val = k => k.Rotacao };
+        static readonly Canal CanalOp = new Canal { Tem = k => k.TemOpacidade, Val = k => k.Opacidade, ForcarLinear = true };
         public static string PoseEm(Trilha tr, int f)
         {
             string pose = null;
@@ -1024,12 +1031,19 @@ namespace Motor2D
         }
         public static void TransformEm(Trilha tr, int f, bool twos, out int x, out int y, out int escX, out int escY, out int rot, out bool esp)
         {
+            int op; TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out op);
+        }
+        public static void TransformEm(Trilha tr, int f, bool twos, out int x, out int y, out int escX, out int escY, out int rot, out bool esp, out int opacidade)
+        {
             x = EvalCanal(tr, f, CanalX, twos);
             y = EvalCanal(tr, f, CanalY, twos);
             escX = EvalCanal(tr, f, CanalEscX, twos);
             escY = EvalCanal(tr, f, CanalEscY, twos);
             rot = EvalCanal(tr, f, CanalRot, twos);
             esp = EspelhoEm(tr, f);
+            bool temOp = false; foreach (var ch in tr.Chaves) if (ch.TemOpacidade) { temOp = true; break; }
+            opacidade = temOp ? EvalCanal(tr, f, CanalOp, false) : 100; // fade em ones, poses em twos
+            if (opacidade < 0) opacidade = 0; if (opacidade > 100) opacidade = 100;
         }
         // pose efetiva com a boca aplicada (pintura inteira troca; sem a pose, o corpo continua)
         public static string PoseEfetiva(Episodio ep, Cena cena, Trilha tr, int f)
@@ -1164,8 +1178,9 @@ namespace Motor2D
                 if (poseNome == null) continue;
                 PoseInfo info;
                 if (!ep.Poses.TryGetValue(poseNome, out info) || info.Img == null) continue;
-                int x, y, escX, escY, rot; bool esp;
-                Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp);
+                int x, y, escX, escY, rot, opacidade; bool esp;
+                Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade);
+                if (opacidade <= 0) continue;
                 // a camera vale para o personagem/objeto como vale para as camadas (plano de
                 // parallax 100): posicao e escala passam pelo mesmo zoom da janela lida
                 int wx, wy; double escZX, escZY;
@@ -1181,7 +1196,7 @@ namespace Motor2D
                     wx = (int)Math.Round((x - camX) * (double)zoom / 1000.0); wy = (int)Math.Round((y - camY) * (double)zoom / 1000.0);
                     escZX = escX * (double)zoom / 10000.0; escZY = escY * (double)zoom / 10000.0;
                 }
-                DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, suave, outW, outH);
+                DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, suave, outW, outH, opacidade, cena.Sombra);
             }
             foreach (var cam in cena.Camadas) if (cam.Nome == "frente") DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
             return bmp;
@@ -1244,7 +1259,7 @@ namespace Motor2D
         // Escala X/Y separadas: a pintura e escalada nos eixos dela e depois girada em volta
         // do pivo (respiracao/squash ancorados no pe). Com escX == escY vale a formula antiga,
         // bit a bit.
-        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, double escX, double escY, int rot, bool esp, bool suave, int outW, int outH)
+        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, double escX, double escY, int rot, bool esp, bool suave, int outW, int outH, int opacidade = 100, bool sombra = true)
         {
             var src = info.Img;
             int pvx = info.PivoX, pvy = info.PivoY;
@@ -1311,7 +1326,14 @@ namespace Motor2D
                     {
                         int sx = (int)Math.Floor(amx + 0.5), sy = (int)Math.Floor(amy + 0.5);
                         if (sx < 0 || sy < 0 || sx >= src.W || sy >= src.H) continue;
-                        dst.Over(u, v, src, sx, sy);
+                        int sa0 = src.Px[(sy * src.W + sx) * 4 + 3];
+                        if (!sombra && sa0 <= 80) continue; // sombra oval assada: alfa max ~70
+                        if (opacidade >= 100) dst.Over(u, v, src, sx, sy);
+                        else
+                        {
+                            int si = (sy * src.W + sx) * 4;
+                            dst.OverAmostra(u, v, src.Px[si], src.Px[si + 1], src.Px[si + 2], (byte)(sa0 * opacidade / 100));
+                        }
                     }
                     else
                     {
@@ -1320,6 +1342,8 @@ namespace Motor2D
                         Frac256(amy, out j0, out fy);
                         byte r, g, b, a;
                         AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
+                        if (!sombra && a <= 80) continue;
+                        if (opacidade < 100) a = (byte)(a * opacidade / 100);
                         dst.OverAmostra(u, v, r, g, b, a);
                     }
                 }
@@ -2695,6 +2719,7 @@ namespace Motor2D
                 sb.AppendLine();
                 sb.AppendLine("- exposicao: " + cena.Exposicao);
                 if (cena.Amostragem == "suave") sb.AppendLine("- amostragem: suave");
+                if (!cena.Sombra) sb.AppendLine("- sombra: nao");
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");
                 if (cena.TransicaoTipo == "corte") sb.AppendLine("- transicao: corte");
                 else sb.AppendLine("- transicao: " + cena.TransicaoTipo + " " + cena.TransicaoQuadros + "q");
@@ -2747,6 +2772,7 @@ namespace Motor2D
             else if (ch.TemEscalaY) sb.Append(" escala-y ").Append(Texto.FormatarEscala(ch.EscalaY));
             if (ch.TemRotacao) sb.Append(" rotacao ").Append(ch.Rotacao);
             if (ch.TemEspelho) sb.Append(ch.Espelho ? " espelho sim" : " espelho nao");
+            if (ch.TemOpacidade) sb.Append(" opacidade ").Append(ch.Opacidade);
             if (ch.Easing != null) sb.Append(' ').Append(ch.Easing);
             return sb.ToString();
         }

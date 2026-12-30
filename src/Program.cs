@@ -200,6 +200,65 @@ namespace Motor2D
                             if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio"); return 1; }
                             return Render.Executar(md, saida, largura, altura, retomar, atraso, crf);
                         }
+                    case "quadro":
+                        {
+                            // quadro <projeto> <cena> <quadro> --saida arquivo.png [--largura N --altura N]
+                            // 1 quadro renderizado pra prancha visual de verificacao (Etapa 3.1).
+                            string md = ResolverMd(args[1]);
+                            int cenaN = int.Parse(args[2]), quadroN = int.Parse(args[3]);
+                            string saida = null; int largura = 576, altura = 1024;
+                            for (int i = 4; i < args.Length; i++)
+                            {
+                                if (args[i] == "--saida") saida = args[++i];
+                                else if (args[i] == "--largura") largura = int.Parse(args[++i]);
+                                else if (args[i] == "--altura") altura = int.Parse(args[++i]);
+                            }
+                            if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio"); return 1; }
+                            var ep = Carregador.Carregar(md);
+                            foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
+                            if (ep.Erros.Count > 0) return 2;
+                            int idx = -1;
+                            for (int i = 0; i < ep.Cenas.Count; i++) if (ep.Cenas[i].Numero == cenaN) idx = i;
+                            if (idx < 0) { Console.WriteLine("ERRO: cena " + cenaN + " nao existe"); return 1; }
+                            if (quadroN < 0 || quadroN >= ep.Cenas[idx].Duracao) { Console.WriteLine("ERRO: quadro fora da cena"); return 1; }
+                            var bmp = Compositor.RenderCena(ep, idx, quadroN, largura, altura);
+                            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(saida)));
+                            File.WriteAllBytes(saida, Png.Encode(bmp));
+                            Console.WriteLine("QUADRO_OK cena=" + cenaN + " quadro=" + quadroN + " arquivo=" + saida);
+                            return 0;
+                        }
+                    case "prancha":
+                        {
+                            // prancha <projeto> --saida pasta [--largura N --altura N]
+                            // 2 quadros por cena (1/4 e 3/4 da duracao) pra verificacao visual.
+                            string md = ResolverMd(args[1]);
+                            string saida = null; int largura = 576, altura = 1024;
+                            for (int i = 2; i < args.Length; i++)
+                            {
+                                if (args[i] == "--saida") saida = args[++i];
+                                else if (args[i] == "--largura") largura = int.Parse(args[++i]);
+                                else if (args[i] == "--altura") altura = int.Parse(args[++i]);
+                            }
+                            if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio"); return 1; }
+                            var ep = Carregador.Carregar(md);
+                            foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
+                            if (ep.Erros.Count > 0) return 2;
+                            Directory.CreateDirectory(saida);
+                            int n = 0;
+                            for (int i = 0; i < ep.Cenas.Count; i++)
+                            {
+                                int dur = ep.Cenas[i].Duracao;
+                                foreach (int q in new[] { dur / 4, dur * 3 / 4 })
+                                {
+                                    var bmp = Compositor.RenderCena(ep, i, q, largura, altura);
+                                    string arq = Path.Combine(saida, "c" + ep.Cenas[i].Numero.ToString("D2") + "-q" + q + ".png");
+                                    File.WriteAllBytes(arq, Png.Encode(bmp));
+                                    n++;
+                                }
+                            }
+                            Console.WriteLine("PRANCHA_OK quadros=" + n + " pasta=" + saida);
+                            return 0;
+                        }
                     case "testar": return Testes.Executar(args[1]);
                     default: Console.WriteLine("modo desconhecido: " + args[0]); return 1;
                 }

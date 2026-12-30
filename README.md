@@ -71,6 +71,17 @@ conferência; o conferir e o render só veem marcos comuns):
   expandidas, para auditar o que a macro gerou. O editor expande as
   macros ao salvar (ele trabalha sobre marcos primitivos)
 
+- **opacidade por trilha**: `opacidade N` (0–100) num marco; o fade
+  interpola em ones mesmo em cena twos (poses seguram, o fade não).
+  Nasce opcional: sem o canal, a trilha é sempre 100. Uso: personagem
+  observador que surge e some sem interagir com o elenco
+- **`sombra: nao` por cena**: desliga a sombra oval assada nos PNGs
+  (pixels de alfa baixo) em cena aérea/sem chão, ex. céu
+- **`Motor2D quadro <projeto> <cena> <quadro> --saida arq.png`** e
+  **`Motor2D prancha <projeto> --saida pasta`**: 1 quadro ou 2 quadros
+  por cena (1/4 e 3/4) renderizados para verificação visual antes da
+  entrega — o conferir não enxerga o chão do cenário; a prancha sim
+
 Travas de pipeline (avisos, nunca erros; a ordem do roteiro é soberana,
 sem z-sort automático):
 

@@ -976,6 +976,36 @@ namespace Motor2D
                 Registra("33-validador-borda-folha", ok33, "base da folha acusada mesmo com padding no PNG=" + baseAcusada + "; topo acusado=" + topoAcusado + "; pose com margem sem aviso=" + limpaSemAviso + "; avisos=" + avisosB.Count);
             }
 
+            // --- C34: opacidade por trilha (fade do Vigia) + sombra: nao por cena
+            {
+                string pz = Path.Combine(varDir, "proj-opacidade");
+                var fundoP = new Bitmap(1080, 1920); fundoP.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pz, fundoP);
+                var poseP = new Bitmap(200, 430);
+                for (int y = 0; y < 400; y++) for (int x = 0; x < 200; x++) poseP.Set(x, y, 192, 0, 0, 255);
+                for (int y = 400; y < 430; y++) for (int x = 20; x < 180; x++) poseP.Set(x, y, 0, 0, 0, 50); // sombra oval assada
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseP));
+                string cenaP = "### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao opacidade 0\n- 24q opacidade 100\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), CabecalhoTeste(74) +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 26q\n- transicao: corte\n\n" + cenaP +
+                    "\n## Cena 2\n\n- exposicao: twos\n- sombra: nao\n- duracao: 48q\n- transicao: corte\n\n" + cenaP.Replace("opacidade 0", "opacidade 100 corte").Replace("- 24q opacidade 100\n", ""));
+                var epP = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool okConf = epP.Erros.Count == 0;
+                int opR0 = -1, opR12 = -1, opR24 = -1, sombraCom = -1, sombraSem = -1;
+                if (okConf)
+                {
+                    // centro do corpo: pivo (540,1500), pose 200x400 -> (540,1300); sombra em (540,1515)
+                    opR0 = Compositor.RenderCena(epP, 0, 0, 1080, 1920).Px[(1300 * 1080 + 540) * 4];
+                    opR12 = Compositor.RenderCena(epP, 0, 12, 1080, 1920).Px[(1300 * 1080 + 540) * 4];
+                    var img24 = Compositor.RenderCena(epP, 0, 24, 1080, 1920);
+                    opR24 = img24.Px[(1300 * 1080 + 540) * 4];
+                    sombraCom = img24.Px[(1515 * 1080 + 540) * 4];
+                    sombraSem = Compositor.RenderCena(epP, 1, 0, 1080, 1920).Px[(1515 * 1080 + 540) * 4];
+                }
+                bool ok34 = okConf && opR0 == 0x20 && opR12 > 0x40 && opR12 < 0xB0 && opR24 == 192 && sombraCom < 0x20 && sombraSem == 0x20;
+                Registra("34-opacidade-sombra", ok34, "erros=" + string.Join(";", epP.Erros) + " fade opacidade 0->100 em 24q: vermelho centro 0q=" + opR0 + " (fundo), 12q=" + opR12 + " (meio), 24q=" + opR24 + " (cheio); sombra assada com sombra:sim=" + sombraCom + " (escurece), com sombra:nao=" + sombraSem + " (fundo puro)");
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }
