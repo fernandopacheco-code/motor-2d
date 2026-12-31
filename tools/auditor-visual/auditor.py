@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""auditor-visual v3 — prepara pacote, valida saida e TRAVA a entrega por hash.
+"""auditor-visual v4 — prepara pacote, valida saida e TRAVA a entrega por hash.
 
 A leitura visual e do agente (visao sobre os quadros), seguindo
 prompt-auditor.md, sempre em contexto limpo (isolamento anti-vies).
@@ -22,6 +22,12 @@ calcula luminancia media por quadro, diff perceptual entre os 3 quadros
 (salto de luminancia, diff extremo, quadro quebrado) reprova antes do
 juiz; selar recusa aprovar corte com medida vermelha sem
 explicacao_medida. caixas_payoff obrigatorio no resultado.
+
+Calibracao de severidade (Fernando, 2026-12-31): bloqueante = grave
+(geometria quebrada, objeto flutuando, prop duplicado, salto lateral,
+alvo do payoff na faixa de UI); aviso = media/cosmetico. So bloqueante
+impede a aprovacao apos 1 passada de polimento; avisos media podem selar
+com aprovado:true, declarados no selo (campo avisos). Grave nunca aprova.
 
 Custo 0, stdlib + Pillow se disponivel (sem Pillow, evidencias vem
 declaradas indisponiveis e o resto funciona igual).
@@ -176,8 +182,18 @@ def erros_resultado(dados):
             if campo not in d: erros.append(f"item {i}: falta '{campo}'")
         if d.get("severidade") not in SEVERIDADES:
             erros.append(f"item {i}: severidade invalida {d.get('severidade')!r}")
-        if d.get("severidade") in ("grave", "media") and d.get("aprovado"):
-            erros.append(f"item {i}: {d['severidade']} nao pode aprovar")
+        sev = d.get("severidade")
+        bloq = d.get("bloqueante")
+        if bloq is not None and not isinstance(bloq, bool):
+            erros.append(f"item {i}: bloqueante deve ser true/false")
+        if sev == "grave":
+            if d.get("aprovado"):
+                erros.append(f"item {i}: grave (bloqueante) nao pode aprovar")
+            if bloq is False:
+                erros.append(f"item {i}: grave e sempre bloqueante=true")
+        if sev in ("media", "leve") and bloq is True:
+            erros.append(f"item {i}: {sev} e aviso (bloqueante=false); "
+                         "se impede a entrega, classifique grave")
         if not str(d.get("payoff_narrativo", "")).strip():
             erros.append(f"item {i} ({d.get('corte', '?')}): payoff_narrativo vazio - "
                          "todo corte declara o que o espectador entende/sente e se isso esta visivel nos quadros")
@@ -200,6 +216,9 @@ def erros_resultado(dados):
                     erros.append(f"item {i} ({d.get('corte', '?')}): aprovado sem caixas_payoff "
                                  "e sem declarar 'sem prop de payoff' no payoff_narrativo")
         corr = str(d.get("correcao_custo_zero", "")).lower()
+        for neg in ("sem gerar imagem nova", "sem gerar", "nao gerar",
+                    "não gerar", "sem geracao nova", "sem geração nova"):
+            corr = corr.replace(neg, "")
         if any(p in corr for p in PALAVRAS_GERACAO) and "parar" not in corr:
             erros.append(f"item {i}: TRAVA DE COTA - correcao pede geracao sem parar/pedir autorizacao")
     return dados, erros
@@ -210,8 +229,11 @@ def validar(args):
     if erros:
         print("JSON INVALIDO:"); [print(" -", e) for e in erros]; sys.exit(1)
     reprovados = [d for d in dados if not d["aprovado"]]
-    print(f"JSON valido: {len(dados)} itens, {len(reprovados)} reprovados, "
-          f"portao {'APROVADO' if not reprovados else 'REPROVADO'}")
+    bloqueantes = [d for d in dados if d.get("severidade") == "grave"]
+    avisos = [d for d in dados if d.get("severidade") == "media"]
+    print(f"JSON valido: {len(dados)} itens, {len(bloqueantes)} bloqueantes, "
+          f"{len(avisos)} avisos media, {len(reprovados)} reprovados, "
+          f"portao {'APROVADO' if not bloqueantes and not reprovados else 'REPROVADO'}")
 
 def selar(args):
     """Fecha a auditoria aprovada num selo com hashes. Recusa selar
@@ -259,6 +281,9 @@ def selar(args):
                      "explicacao_medida - cascata: medida reprova antes do juiz")
         cortes_selo.append({"corte": nome, "aprovado": True,
                             "severidade": d["severidade"],
+                            "bloqueante": False,
+                            "aviso": d["severidade"] == "media",
+                            "problema": d.get("problema", ""),
                             "payoff_narrativo": d["payoff_narrativo"],
                             "caixas_payoff": d.get("caixas_payoff", []),
                             "explicacao_medida": d.get("explicacao_medida", ""),
@@ -266,7 +291,11 @@ def selar(args):
                             "quadros": itens})
     if not cortes_selo:
         sys.exit("SELAR RECUSADO: pacote sem cortes")
-    selo = {"versao": 1, "aprovado": True, "contexto_limpo": True,
+    avisos_selo = [{"corte": c["corte"], "severidade": c["severidade"],
+                    "problema": c["problema"]}
+                   for c in cortes_selo if c["aviso"]]
+    selo = {"versao": 2, "aprovado": True, "contexto_limpo": True,
+            "bloqueantes": 0, "avisos": avisos_selo,
             "portao": pacote.get("portao", "auditar-cenas"),
             "gerado_em": datetime.now(timezone.utc).isoformat(),
             "cortes": cortes_selo}
@@ -274,6 +303,7 @@ def selar(args):
                                  encoding="utf-8")
     total = sum(len(c["quadros"]) for c in cortes_selo)
     print(f"SELO_OK {args.saida}: {len(cortes_selo)} cortes aprovados, "
+          f"0 bloqueantes, {len(avisos_selo)} avisos media declarados, "
           f"{total} quadros com sha256, contexto limpo declarado")
 
 def verificar_entrega(args):
@@ -301,6 +331,8 @@ def verificar_entrega(args):
         nome = c.get("corte", "?")
         if c.get("aprovado") is not True:
             motivos.append(f"corte {nome} nao aprovado no selo")
+        if c.get("bloqueante") is True or c.get("severidade") == "grave":
+            motivos.append(f"corte {nome} bloqueante/grave no selo nao entrega")
         if not str(c.get("payoff_narrativo", "")).strip():
             motivos.append(f"corte {nome} sem payoff_narrativo")
         if "caixas_payoff" not in c:
@@ -328,7 +360,9 @@ def verificar_entrega(args):
         [print(" -", m) for m in motivos]
         sys.exit(2)
     total = sum(len(c["quadros"]) for c in cortes)
-    print(f"ENTREGAR_OK: {len(cortes)} cortes aprovados, {total} hashes batendo, "
+    n_avisos = len(selo.get("avisos") or [])
+    print(f"ENTREGAR_OK: {len(cortes)} cortes aprovados, 0 bloqueantes, "
+          f"{n_avisos} avisos media declarados, {total} hashes batendo, "
           "payoff e contexto limpo declarados")
 
 def autoteste(args):
@@ -450,6 +484,33 @@ def autoteste(args):
             sem_caixa = [dict(resultado[0], caixas_payoff=[])]
             _, erros_sc = erros_resultado(sem_caixa)
             espera("aprovado sem caixa recusa", bool(erros_sc))
+        # calibracao: media = aviso (sela aprovado), grave = bloqueante
+        aviso = [dict(resultado[0], severidade="media", bloqueante=False,
+                      problema="cosmetico declarado")]
+        _, erros_aviso = erros_resultado(aviso)
+        espera("media aviso aprovado valida", not erros_aviso)
+        (base / "aviso.json").write_text(json.dumps(aviso), encoding="utf-8")
+        selar(argparse.Namespace(resultado=str(base / "aviso.json"),
+                                 pacote=str(pacote_dir / "pacote-auditoria.json"),
+                                 quadros=str(pacote_dir),
+                                 saida=str(base / "selo-aviso.json"),
+                                 contexto_limpo=True))
+        selo_aviso = json.loads((base / "selo-aviso.json").read_text(encoding="utf-8"))
+        espera("aviso media sela declarado", selo_aviso.get("bloqueantes") == 0
+               and len(selo_aviso.get("avisos") or []) == 1)
+        grave = [dict(resultado[0], severidade="grave", bloqueante=True)]
+        _, erros_grave = erros_resultado(grave)
+        espera("grave aprovado invalida", bool(erros_grave))
+        grave[0]["aprovado"] = False
+        (base / "grave.json").write_text(json.dumps(grave), encoding="utf-8")
+        try:
+            selar(argparse.Namespace(resultado=str(base / "grave.json"),
+                                     pacote=str(pacote_dir / "pacote-auditoria.json"),
+                                     quadros=str(pacote_dir), saida=str(base / "z.json"),
+                                     contexto_limpo=True))
+            espera("grave bloqueante recusa selar", False)
+        except SystemExit:
+            espera("grave bloqueante recusa selar", True)
     if falhas:
         print(f"AUTOTESTE_FALHOU: {falhas}"); sys.exit(1)
     print("AUTOTESTE_OK auditor-visual: selo/hash/payoff/caixas/medidas/cascata travando")

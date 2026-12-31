@@ -666,6 +666,10 @@ namespace Motor2D
         // extrair-folha <folha.png> --personagem nome --poses a,b,c --saida <pasta>
         //   [--pad 6] [--olhar esquerda|direita|frente] [--postura em-pe|...]
         //   [--mascara mascara.png] [--permitir-borda] [--sem-sombra]
+        //   [--defringe 1|2 | --sem-defringe]
+        // Defringe e passo obrigatorio da ingestao (travas 2.13.0): ligado
+        // por padrao com erosao 1 em toda pose extraida, antes do hash.
+        // --sem-defringe so pra asset cuja borda suave e pintura (glow).
         // Ingestao completa (Bloco 4): checa as 4 bordas da folha bruta antes
         // do recorte (recusa figura cortada; --permitir-borda assume o corte),
         // alfa<10 zerado, padding declarado, hash no sidecar e folha de
@@ -676,11 +680,12 @@ namespace Motor2D
         // entradas em <saida>/<personagem>.poses.json (schema 1).
         public static int Executar(string[] args)
         {
-            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png] [--permitir-borda] [--sem-sombra]"); return 1; }
+            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png] [--permitir-borda] [--sem-sombra] [--defringe 1|2|--sem-defringe]"); return 1; }
             string folhaPath = args[1], personagem = null, saida = null, olhar = null, postura = null, mascaraPath = null;
             var codigos = new List<string>();
             int pad = PadPadrao;
             bool permitirBorda = false, semSombra = false;
+            int defringeErosao = 1; // padrao ligado; 0 = --sem-defringe
             for (int i = 2; i < args.Length; i++)
             {
                 if (args[i] == "--personagem") personagem = args[++i];
@@ -692,6 +697,8 @@ namespace Motor2D
                 else if (args[i] == "--mascara") mascaraPath = args[++i];
                 else if (args[i] == "--permitir-borda") permitirBorda = true;
                 else if (args[i] == "--sem-sombra") semSombra = true;
+                else if (args[i] == "--defringe") defringeErosao = int.Parse(args[++i]);
+                else if (args[i] == "--sem-defringe") defringeErosao = 0;
                 else { Console.WriteLine("ERRO: opcao desconhecida " + args[i]); return 1; }
             }
             if (personagem == null || saida == null || codigos.Count == 0)
@@ -707,7 +714,20 @@ namespace Motor2D
             for (int i = 0; i < 4; i++) if (bordas[i] > 0) tocadas.Add(NomesBorda[i] + " (" + bordas[i] + "px)");
             if (tocadas.Count > 0 && permitirBorda)
                 Console.WriteLine("AVISO borda da folha: figura encostando em " + string.Join(", ", tocadas) + " - seguindo por --permitir-borda (corte assumido)");
+            if (defringeErosao < 0 || defringeErosao > 2) { Console.WriteLine("ERRO: --defringe fora de 1..2 (ou --sem-defringe)"); return 1; }
             var resultados = Extrair(folha, personagem, codigos, pad, mascara, permitirBorda, semSombra);
+            if (defringeErosao > 0)
+                foreach (var r in resultados)
+                {
+                    int erodidos, descontaminados, ilhas, pxIlhas, despill;
+                    r.Img = Defringe.Aplicar(r.Img, defringeErosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill);
+                    if (semSombra) // --sem-sombra nao deixa veu: a erosao nao recria alfa<=80
+                        for (int i = 3; i < r.Img.Px.Length; i += 4)
+                            if (r.Img.Px[i] > 0 && r.Img.Px[i] <= 80) r.Img.Px[i] = 0;
+                    using (var sha = SHA256.Create())
+                        r.HashPng = BitConverter.ToString(sha.ComputeHash(Png.Encode(r.Img))).Replace("-", "").ToLowerInvariant();
+                    Console.WriteLine(r.Nome + ": defringe erosao " + defringeErosao + " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill);
+                }
             string dirFolhas = Path.Combine(saida, "folhas");
             string dirPoses = Path.Combine(saida, "poses");
             Directory.CreateDirectory(dirFolhas);
@@ -787,6 +807,320 @@ namespace Motor2D
                     Array.Copy(t.Px, v * t.W * 4, folha.Px, ((oy + v) * folha.W + ox) * 4, t.W * 4);
             }
             return folha;
+        }
+    }
+
+    // Defringe da fabrica (travas 2.13.0): tira a rebarba de recorte
+    // (halo branco/cinza/rosa da folha) sem comer a figura.
+    // 1) Erosao suave de alfa: alfa' = min(alfa, minAlfaDaJanela + 64),
+    //    janela (2r+1)x(2r+1), r = erosao (1 ou 2). Pixel de borda encosta
+    //    no transparente e perde alfa; interior opaco nao muda. Rodar de
+    //    novo nao destroi: o piso +64 estabiliza a borda (idempotente
+    //    razoavel; gradiente longo continua afinando devagar, nao some).
+    // 2) Descontaminacao de cor: pixel semitransparente a ate 8px do
+    //    opaco puxa o RGB do opaco mais proximo (BFS multi-fonte,
+    //    deterministico). Halo rosa/branco vira cor da figura.
+    // 3) Transparente total zera o RGB (bilinear nao sangra cor fantasma).
+    // 4) Ilhas internas fechadas de cor de fundo removidas (31/12).
+    // Portao 1 obrigatorio: folha de contato sobre #1a1410 E magenta.
+    // Nao usar em sprite de luz/glow: a borda suave dele E a pintura.
+    static class Defringe
+    {
+        public static Bitmap Aplicar(Bitmap src, int erosao, out int pxErodidos, out int pxDescontaminados, out int ilhasRemovidas, out int pxIlhas, out int pxDespill)
+        {
+            if (erosao < 1 || erosao > 2) throw new ArgumentException("erosao fora de 1..2: " + erosao);
+            int w = src.W, h = src.H;
+            var dst = new Bitmap(w, h);
+            Array.Copy(src.Px, dst.Px, src.Px.Length);
+            pxErodidos = 0; pxDescontaminados = 0; ilhasRemovidas = 0; pxIlhas = 0; pxDespill = 0;
+            // 1) erosao suave
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = src.Idx(x, y);
+                    int alfa = src.Px[i + 3];
+                    if (alfa == 0) continue;
+                    int minViz = 255;
+                    for (int dy = -erosao; dy <= erosao; dy++)
+                        for (int dx = -erosao; dx <= erosao; dx++)
+                        {
+                            int vx = x + dx, vy = y + dy;
+                            int va = (vx < 0 || vy < 0 || vx >= w || vy >= h) ? 0 : src.Px[src.Idx(vx, vy) + 3];
+                            if (va < minViz) minViz = va;
+                        }
+                    int novo = Math.Min(alfa, minViz + 64);
+                    if (novo < alfa) { dst.Px[i + 3] = (byte)novo; pxErodidos++; }
+                }
+            // 2) descontaminacao: BFS a partir dos opacos (alfa>=250 no
+            // original) sobre os semitransparentes, ate 8px de distancia.
+            var dist = new int[w * h];
+            var fonte = new int[w * h];
+            for (int i = 0; i < dist.Length; i++) { dist[i] = -1; fonte[i] = -1; }
+            var fila = new Queue<int>();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (src.Px[src.Idx(x, y) + 3] >= 250)
+                    { int idx = y * w + x; dist[idx] = 0; fonte[idx] = idx; fila.Enqueue(idx); }
+            int[] dxs = { 1, -1, 0, 0 }, dys = { 0, 0, 1, -1 };
+            while (fila.Count > 0)
+            {
+                int idx = fila.Dequeue();
+                if (dist[idx] >= 12) continue;
+                int x = idx % w, y = idx / w;
+                for (int k = 0; k < 4; k++)
+                {
+                    int vx = x + dxs[k], vy = y + dys[k];
+                    if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                    int v = vy * w + vx;
+                    if (dist[v] >= 0) continue;
+                    dist[v] = dist[idx] + 1; fonte[v] = fonte[idx];
+                    fila.Enqueue(v);
+                }
+            }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int idx = y * w + x;
+                    int i = dst.Idx(x, y);
+                    if (dst.Px[i + 3] == 0)
+                    {
+                        if (dst.Px[i] != 0 || dst.Px[i + 1] != 0 || dst.Px[i + 2] != 0)
+                        { dst.Px[i] = 0; dst.Px[i + 1] = 0; dst.Px[i + 2] = 0; }
+                        continue;
+                    }
+                    if (dst.Px[i + 3] >= 250) continue; // interior intacto
+                    int f = fonte[idx];
+                    if (f < 0 || dist[idx] > 12) continue;
+                    int fi = (f / w * w + f % w) * 4;
+                    if (dst.Px[i] != src.Px[fi] || dst.Px[i + 1] != src.Px[fi + 1] || dst.Px[i + 2] != src.Px[fi + 2])
+                    {
+                        dst.Px[i] = src.Px[fi]; dst.Px[i + 1] = src.Px[fi + 1]; dst.Px[i + 2] = src.Px[fi + 2];
+                        pxDescontaminados++;
+                    }
+                }
+
+            // 3b) Despill de magenta (regra Fernando 31/12): franja roxa de
+            // folha magenta em cabelo/dedos. So perto do transparente
+            // (<=8px) ou semitransparente: roxo legitimo de interior
+            // (roupa) fica intacto. Corta o excesso min(R,B)-G ate sobrar 8.
+            {
+                var distT = new int[w * h];
+                for (int i = 0; i < distT.Length; i++) distT[i] = -1;
+                var filaT = new Queue<int>();
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                    if (dst.Px[dst.Idx(x, y) + 3] == 0) { distT[y * w + x] = 0; filaT.Enqueue(y * w + x); }
+                while (filaT.Count > 0)
+                {
+                    int idx = filaT.Dequeue();
+                    if (distT[idx] >= 8) continue;
+                    int x = idx % w, y = idx / w;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int vx = x + dxs[k], vy = y + dys[k];
+                        if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                        int v = vy * w + vx;
+                        if (distT[v] >= 0) continue;
+                        distT[v] = distT[idx] + 1; filaT.Enqueue(v);
+                    }
+                }
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                {
+                    int i = dst.Idx(x, y);
+                    if (dst.Px[i + 3] == 0) continue;
+                    if (dst.Px[i + 3] >= 250 && (distT[y * w + x] < 0 || distT[y * w + x] > 8)) continue;
+                    int excesso = Math.Min(dst.Px[i], dst.Px[i + 2]) - dst.Px[i + 1];
+                    if (excesso <= 14) continue;
+                    int corte = excesso - 8;
+                    dst.Px[i] = (byte)Math.Max(0, dst.Px[i] - corte);
+                    dst.Px[i + 2] = (byte)Math.Max(0, dst.Px[i + 2] - corte);
+                    pxDespill++;
+                }
+            }
+
+            // 4) Ilhas internas fechadas (regra Fernando 31/12): componente
+            // de cor de fundo (claro, baixa saturacao) preso dentro da
+            // silhueta, sem tocar a borda da imagem (cabelo, vegetacao,
+            // cerdas). Se encosta em transparente, vira transparente
+            // (fundo entre fibras); se esta cercado de opaco, repinta com
+            // a cor opaca nao-clara mais proxima. Componente grande
+            // (>2% da imagem) e pintura legitima, nao mexe.
+            {
+                var claro = new bool[w * h];
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                {
+                    int i = dst.Idx(x, y);
+                    if (dst.Px[i + 3] < 200) continue;
+                    int r = dst.Px[i], g = dst.Px[i + 1], b = dst.Px[i + 2];
+                    int mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+                    if (mn > 165 && mx - mn < 55) claro[y * w + x] = true;
+                }
+                var visto = new bool[w * h];
+                int teto = Math.Min(600, Math.Max(200, w * h / 50));
+                for (int y0 = 0; y0 < h; y0++) for (int x0 = 0; x0 < w; x0++)
+                {
+                    int ini = y0 * w + x0;
+                    if (!claro[ini] || visto[ini]) continue;
+                    var comp = new List<int>(); var fila2 = new Queue<int>();
+                    fila2.Enqueue(ini); visto[ini] = true;
+                    bool tocaBorda = false; int vizTransp = 0, vizTotal = 0;
+                    while (fila2.Count > 0)
+                    {
+                        int idx = fila2.Dequeue(); comp.Add(idx);
+                        int x = idx % w, y = idx / w;
+                        if (x == 0 || y == 0 || x == w - 1 || y == h - 1) tocaBorda = true;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int vx = x + dxs[k], vy = y + dys[k];
+                            if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                            int v = vy * w + vx;
+                            if (claro[v]) { if (!visto[v]) { visto[v] = true; fila2.Enqueue(v); } }
+                            else { vizTotal++; if (dst.Px[dst.Idx(vx, vy) + 3] < 60) vizTransp++; }
+                        }
+                    }
+                    if (tocaBorda || comp.Count > teto || comp.Count < 6) continue;
+                    ilhasRemovidas++; pxIlhas += comp.Count;
+                    if (vizTotal > 0 && vizTransp * 2 >= vizTotal)
+                    {
+                        foreach (int idx in comp) { int i = dst.Idx(idx % w, idx / w); dst.Px[i]=0; dst.Px[i+1]=0; dst.Px[i+2]=0; dst.Px[i+3]=0; }
+                    }
+                    else
+                    {
+                        // repinta por difusao da borda opaca nao-clara
+                        var dentro = new HashSet<int>(comp);
+                        var fila3 = new Queue<int>();
+                        foreach (int idx in comp)
+                        {
+                            int x = idx % w, y = idx / w;
+                            for (int k = 0; k < 4; k++)
+                            {
+                                int vx = x + dxs[k], vy = y + dys[k];
+                                if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                                int v = vy * w + vx;
+                                if (!dentro.Contains(v) && dst.Px[dst.Idx(vx, vy) + 3] >= 200 && !claro[v]) { fila3.Enqueue(idx); break; }
+                            }
+                        }
+                        var feito = new HashSet<int>();
+                        while (fila3.Count > 0)
+                        {
+                            int idx = fila3.Dequeue();
+                            if (feito.Contains(idx)) continue;
+                            int x = idx % w, y = idx / w; bool pintou = false;
+                            for (int k = 0; k < 4 && !pintou; k++)
+                            {
+                                int vx = x + dxs[k], vy = y + dys[k];
+                                if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                                int v = vy * w + vx;
+                                if ((feito.Contains(v) || (!dentro.Contains(v) && !claro[v])) && dst.Px[dst.Idx(vx, vy) + 3] >= 200)
+                                {
+                                    int i = dst.Idx(x, y), j = dst.Idx(vx, vy);
+                                    dst.Px[i] = dst.Px[j]; dst.Px[i+1] = dst.Px[j+1]; dst.Px[i+2] = dst.Px[j+2];
+                                    pintou = true;
+                                }
+                            }
+                            if (!pintou) continue;
+                            feito.Add(idx);
+                            for (int k = 0; k < 4; k++)
+                            {
+                                int vx = x + dxs[k], vy = y + dys[k];
+                                if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                                int v = vy * w + vx;
+                                if (dentro.Contains(v) && !feito.Contains(v)) fila3.Enqueue(v);
+                            }
+                        }
+                    }
+                }
+            }
+            return dst;
+        }
+        // Folha de contato do defringe: cada imagem sobre fundo escuro
+        // #1a1410 (onde halo branco/rosa aparece) E sobre magenta (onde
+        // buraco e placa aparecem), lado a lado.
+        public static Bitmap FolhaContato(List<Bitmap> imagens)
+        {
+            int tileW = 320, tileH = 0;
+            var tiles = new List<Bitmap>();
+            foreach (var img in imagens)
+            {
+                int th = Math.Max(1, img.H * tileW / Math.Max(1, img.W));
+                foreach (var fundo in new[] { new byte[] { 0x1a, 0x14, 0x10 }, new byte[] { 255, 0, 255 } })
+                {
+                    var t = new Bitmap(tileW, th);
+                    for (int v = 0; v < th; v++)
+                        for (int u = 0; u < tileW; u++)
+                        {
+                            int sx = u * img.W / tileW, sy = v * img.H / th;
+                            int si = img.Idx(sx, sy);
+                            byte a = img.Px[si + 3];
+                            int inv = 255 - a;
+                            t.Set(u, v,
+                                (byte)((img.Px[si] * a + fundo[0] * inv) / 255),
+                                (byte)((img.Px[si + 1] * a + fundo[1] * inv) / 255),
+                                (byte)((img.Px[si + 2] * a + fundo[2] * inv) / 255), 255);
+                        }
+                    tiles.Add(t);
+                    tileH = Math.Max(tileH, th);
+                }
+            }
+            int cols = Math.Min(4, Math.Max(2, tiles.Count));
+            if (cols % 2 == 1) cols--;
+            int linhas = (tiles.Count + cols - 1) / cols;
+            var folha = new Bitmap(cols * tileW, Math.Max(1, linhas) * Math.Max(1, tileH));
+            folha.Fill(0x1a, 0x14, 0x10, 255);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                int ox = (i % cols) * tileW, oy = (i / cols) * tileH;
+                var t = tiles[i];
+                for (int v = 0; v < t.H; v++)
+                    Array.Copy(t.Px, v * t.W * 4, folha.Px, ((oy + v) * folha.W + ox) * 4, t.W * 4);
+            }
+            return folha;
+        }
+        // CLI: defringe <png|pasta> [--erosao 1|2] [--contato pasta] [--saida pasta]
+        // Sem --saida sobrescreve o PNG (passo de fabrica). Pasta = *.png do
+        // primeiro nivel, sem as folhas de contato. Contato padrao: pasta do
+        // arquivo (ou a propria pasta) em folha-contato-defringe.png.
+        public static int Executar(string[] args)
+        {
+            if (args.Length < 2) { Console.WriteLine("uso: Motor2D defringe <png|pasta> [--erosao 1|2] [--contato pasta] [--saida pasta]"); return 1; }
+            string alvo = args[1], contatoDir = null, saidaDir = null;
+            int erosao = 1;
+            for (int i = 2; i < args.Length; i++)
+            {
+                if (args[i] == "--erosao") erosao = int.Parse(args[++i]);
+                else if (args[i] == "--contato") contatoDir = args[++i];
+                else if (args[i] == "--saida") saidaDir = args[++i];
+                else { Console.WriteLine("ERRO: opcao desconhecida " + args[i]); return 1; }
+            }
+            if (erosao < 1 || erosao > 2) { Console.WriteLine("ERRO: --erosao fora de 1..2"); return 1; }
+            var arquivos = new List<string>();
+            if (Directory.Exists(alvo))
+            {
+                foreach (string f in Directory.GetFiles(alvo, "*.png"))
+                    if (!Path.GetFileName(f).StartsWith("folha-contato")) arquivos.Add(f);
+                arquivos.Sort();
+            }
+            else if (File.Exists(alvo)) arquivos.Add(alvo);
+            else { Console.WriteLine("ERRO: nao existe: " + alvo); return 1; }
+            if (arquivos.Count == 0) { Console.WriteLine("ERRO: nenhum PNG em " + alvo); return 1; }
+            var prontas = new List<Bitmap>();
+            foreach (string arq in arquivos)
+            {
+                var img = Png.Load(arq);
+                int erodidos, descontaminados, ilhas, pxIlhas, despill;
+                var limpa = Aplicar(img, erosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill);
+                string destino = saidaDir != null ? Path.Combine(saidaDir, Path.GetFileName(arq)) : arq;
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destino)));
+                File.WriteAllBytes(destino, Png.Encode(limpa));
+                prontas.Add(limpa);
+                Console.WriteLine(Path.GetFileName(arq) + ": defringe erosao " + erosao +
+                    " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill + " -> " + destino);
+            }
+            string pastaContato = contatoDir ?? (Directory.Exists(alvo) ? alvo : Path.GetDirectoryName(Path.GetFullPath(alvo)));
+            Directory.CreateDirectory(pastaContato);
+            string contatoPath = Path.Combine(pastaContato, "folha-contato-defringe.png");
+            File.WriteAllBytes(contatoPath, Png.Encode(FolhaContato(prontas)));
+            Console.WriteLine("DEFRINGE_OK arquivos=" + arquivos.Count + " erosao=" + erosao + " contato=" + contatoPath);
+            return 0;
         }
     }
 }

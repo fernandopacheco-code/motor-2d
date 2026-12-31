@@ -1,5 +1,7 @@
 # Motor 2D
 
+> **Checkpoint 31/12/2026 — motor 2.14.0, bateria 85 critérios PROVA_VERDE.** Piloto de 15s aprovado no olho e no Portão 2 em contexto limpo (0 bloqueantes, selo SHA-256). Fábrica: 8 travas sistêmicas, defringe com despill de magenta e ilhas internas, locação persistente, sockets, suporte/sangria, perfil de sombra, alinhamento de ciclo, janela noturna e auditor-visual com bloqueante (grave) separado de aviso (média).
+
 Renderizador de filme 2D determinístico, feito para animar histórias em
 **papercraft**: cada personagem é uma pintura inteira, já na pose final,
 e o motor move a pintura inteira. Ninguém é recortado, dobrado ou
@@ -409,6 +411,15 @@ Motor2D render episodio.md --saida saida --largura 1080 --altura 1920 --crf 18
 ```
 
 Requer o .NET 10. O editor é `Motor2DEditor.exe` (Windows, WPF).
+
+## Regras da Fábrica de Assets
+- Proibido recorte Frankenstein de cenário: nunca recortar um móvel
+  pintado no fundo para colar por cima de si mesmo. Cenário pronto
+  restaura o palco íntegro; produção nova gera palco limpo sem móveis
+  interativos pintados e o móvel entra isolado na `locacao`.
+- Defringe de ingestão: erosão suave, descontaminação de fibras,
+  despill de magenta perto do transparente, ilhas internas fechadas
+  removidas, contato sobre `#1a1410` e magenta.
 
 ## Licença
 

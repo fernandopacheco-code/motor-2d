@@ -1,4 +1,4 @@
-# auditor-visual v1 — Agente Designer / QA Visual do Motor 2D
+# auditor-visual v4 — Agente Designer / QA Visual do Motor 2D
 
 Ordenado por Fernando em 2026-12-30 23:47. Roda **fora** do render: o motor
 continua 100% matemático e determinístico. O auditor usa a visão do agente
@@ -43,8 +43,12 @@ premissa de que **existem** defeitos. Saída JSON estruturada por corte/recorte:
  "problema": "...", "correcao_custo_zero": "..."}
 ```
 
-Severidades: `grave` (bloqueia), `media` (corrigir antes do gate), `leve`
-(registrar). Qualquer `grave`/`media` => `aprovado: false` no portão.
+Severidades calibradas (Fernando, 2026-12-31): `grave` = **bloqueante**
+(geometria quebrada, flutuando, prop duplicado, salto lateral, alvo na
+faixa de UI) => `bloqueante: true`, `aprovado: false`. `media` = **aviso**
+cosmético => `bloqueante: false`, pode aprovar após 1 passada de
+polimento, declarado no selo (`avisos`). `leve` = registro. Só
+bloqueante impede a aprovação; `selar`/`verificar-entrega` cobram.
 
 ## Loop de autocorreção (máx. 3 rodadas)
 Reprovou => o agente aplica a correção custo 0 (JSON de cena, blend,
@@ -88,7 +92,7 @@ Todo item do resultado declara `payoff_narrativo`: o que o espectador
 entende/sente naquele corte e a prova visível disso nos 3 quadros
 (ex.: "a moeda aparece na mão e o brilho marca a descoberta; visível no
 quadro do meio"). Payoff que não está visível nos quadros é defeito
-`media` ou `grave` (reprova), não observação: corte tecnicamente limpo
+`grave`/bloqueante (reprova), não observação: corte tecnicamente limpo
 que não entrega a história não passa. `validar`/`selar` recusam item
 sem payoff.
 
@@ -143,3 +147,8 @@ Esquema antigo (prova de fogo v1, sem payoff/caixas) não valida mais, como
 já não validava desde o payoff obrigatório; os achados históricos ficam
 no relatório. `auditor.py autoteste` cobre selo/hash/payoff/caixas/
 medidas/cascata. Commit no GitHub segue aguardando ok final do Fernando.
+
+## Calibração bloqueante vs aviso (2026-12-31)
+`auditor.py` v4 + prompt v3: grave bloqueia, media é aviso declarado que
+sela com `aprovado: true` (campo `avisos` no selo, `bloqueantes: 0`).
+Autoteste cobre aviso selando e grave recusando.

@@ -143,7 +143,7 @@ namespace Motor2D
         }
         static int Main(string[] args)
         {
-            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|expandir|validar-poses|limpar-recortes|recalcular-pivos|extrair-folha|render|quadro|prancha|testar ..."); return 1; }
+            if (args.Length == 0) { Console.WriteLine("uso: Motor2D gerar-fixture|conferir|expandir|validar-poses|limpar-recortes|recalcular-pivos|extrair-folha|defringe|alinhar-ciclo|render|quadro|prancha|testar ..."); return 1; }
             try
             {
                 switch (args[0])
@@ -203,6 +203,16 @@ namespace Motor2D
                             return Pivos.Executar(ResolverMd(args[1]), saida);
                         }
                     case "extrair-folha": return Extrator.Executar(args);
+                    case "defringe": return Defringe.Executar(args);
+                    case "alinhar-ciclo":
+                        {
+                            // alinhar-ciclo <sidecar> <poseA> <poseB> [--saida arquivo]
+                            if (args.Length < 4) { Console.WriteLine("uso: Motor2D alinhar-ciclo <sidecar> <poseA> <poseB> [--saida arquivo]"); return 1; }
+                            string saidaCiclo = null;
+                            for (int i = 4; i < args.Length; i++)
+                                if (args[i] == "--saida") saidaCiclo = args[++i];
+                            return Pivos.AlinharCiclo(args[1], args[2], args[3], saidaCiclo);
+                        }
                     case "render":
                         {
                             string md = ResolverMd(args[1]), saida = null;

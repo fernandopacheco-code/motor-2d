@@ -1545,7 +1545,11 @@ namespace Motor2D
                 bool parede = todos.Contains("cena 1") && todos.Contains("pe fora do chao caminhavel");
                 bool profParede = todos.Contains("escala x profundidade do cenario");
                 bool escalaIncoerente = todos.Contains("cena 2") && todos.Contains("esperada ~100");
-                bool cenaLimpa = !todos.Contains("cena 3");
+                // cena 3 limpa DE CHAO; o aviso novo de minMovimento (ator
+                // parado 48q, trava 2.13.0) nao e aviso de chao e nao conta aqui
+                bool cenaLimpa = true;
+                foreach (string aviso in epC.Avisos)
+                    if (aviso.Contains("cena 3") && !aviso.Contains("minMovimento")) cenaLimpa = false;
                 // ordem por pe: teste (pe 1600, frente) declarado antes de outro
                 // (pe 1400); com ordem: pe o vermelho desenha por ultimo no centro
                 var bmpOrdem = Compositor.RenderCena(epC, 3, 0, 1080, 1920);
@@ -1867,7 +1871,7 @@ namespace Motor2D
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"gaze\": \"frente\" }\n  ]\n}");
                 string cabE = "# Estrito chao\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 144\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 Func<int, string, string, string> cenaE = (n, camada, extra) =>
-                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n" + extra + "\n### Camadas\n\n- fundo: cenarios/" + camada + " parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n" + extra + "\n### Camadas\n\n- fundo: cenarios/" + camada + " parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n";
                 File.WriteAllText(Path.Combine(pz, "episodio.md"), cabE
                     + cenaE(1, "fundo.png", "") + "\n"
                     + cenaE(2, "ceu.png", "- chao: aereo\n") + "\n"
@@ -2522,6 +2526,579 @@ namespace Motor2D
                     && centro30 > centro34 && mBrilho[2] > 0
                     && marcosOk && marcosA == marcosB && marcosA != marcosC && duracaoRecusada;
                 Registra("71-efeito-puff-brilho", ok71, "puff 12q seed 7: invisivel antes/depois (area " + antes[2] + "/" + depois[2] + "), area 26q=" + m26[2] + " -> 34q=" + m34[2] + "px (escala crescente), centroide y " + m26[1].ToString("0") + "->" + m34[1].ToString("0") + " (drift pra cima), centro 30q=" + centro30 + " > 34q=" + centro34 + " (fade); brilho 10q seed 3 area 52q=" + mBrilho[2] + "px; marcos expandidos com restauracao exata=" + marcosOk + "; mesma seed marcos identicos=" + (marcosA == marcosB) + ", seed 8 muda drift=" + (marcosA != marcosC) + "; duracao 20q recusada=" + duracaoRecusada + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C72: luminoso: sim - brilho aditivo isento do tint-cena
+            {
+                string pz = Path.Combine(varDir, "proj-luminoso");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "brilho", "poses"));
+                // bitmaps maiores que o quadro: amostragem area exige margem
+                var fundoC = new Bitmap(1200, 2048); fundoC.Fill(60, 70, 90, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                var frenteC = new Bitmap(1200, 2048); // transparente, faixa opaca y1460..1479
+                for (int y = 1460; y < 1480; y++) for (int x = 0; x < 1200; x++) frenteC.Set(x, y, 20, 20, 20, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "frente.png"), Png.Encode(frenteC));
+                var bri = new Bitmap(100, 100); bri.Fill(255, 190, 90, 60); // borda suave alfa 60
+                for (int y = 25; y < 75; y++) for (int x = 25; x < 75; x++) bri.Set(x, y, 255, 190, 90, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "brilho", "poses", "a.png"), Png.Encode(bri));
+                File.WriteAllText(Path.Combine(pz, "objetos", "brilho", "brilho.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"brilho\",\n  \"poses\": [\n    { \"nome\": \"brilho:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 100 }, \"pivo\": { \"x\": 50, \"y\": 99 }, \"postura\": \"objeto\" }\n  ]\n}");
+                string cab = "# Luminoso\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 192\n\n## Objetos\n\n- brilho\n\n## Acervo\n\n- brilho:a = objetos/brilho/poses/a.png\n\n";
+                // tint-cena 40 55 110 forca 80: fatores 325/372/545 permil;
+                // fundo (60,70,90) tingido = (19,26,49)
+                Func<int, string, string> cenaLum = (n, trilha) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- amostragem: area\n- sombra: ambas\n- tint-cena: 40 55 110 80\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n- frente: cenarios/frente.png parallax 100 plano frente\n\n### Camera\n\n- modo: pan\n- zoom: 1000\n- 0q em 10 10 corte\n- 46q em 10 10\n\n### Trilha brilho\n\n- ancora: pes\n" + trilha + "\n";
+                string md72 = cab
+                    + cenaLum(1, "- luminoso: sim\n- 0q pose brilho:a em 540 1500 escala 100 rotacao 0 espelho nao opacidade 100 corte\n")
+                    + cenaLum(2, "- 0q pose brilho:a em 540 1500 escala 100 rotacao 0 espelho nao opacidade 100 corte\n")
+                    + cenaLum(3, "- luminoso: nao\n- 0q pose brilho:a em 540 1500 escala 100 rotacao 0 espelho nao opacidade 100 corte\n")
+                    + cenaLum(4, "- luminoso: sim\n- 0q pose brilho:a em 540 1500 escala 100 rotacao 0 espelho nao opacidade 0 corte\n- 24q efeito: brilho duracao 12q seed 7\n");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), md72);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var qLum = Compositor.RenderCena(epC, 0, 0, 1080, 1920);
+                var qNorm = Compositor.RenderCena(epC, 1, 0, 1080, 1920);
+                var qNao = Compositor.RenderCena(epC, 2, 0, 1080, 1920);
+                Func<Bitmap, int, int, int[]> px = (bmp, x, y) =>
+                { int i = bmp.Idx(x, y); return new[] { (int)bmp.Px[i], bmp.Px[i + 1], bmp.Px[i + 2] }; };
+                var centroLum = px(qLum, 530, 1440);   // nucleo opaco: fundo tingido + sprite, clamp
+                var centroNorm = px(qNorm, 530, 1440); // mesmo sprite como ator: tint multiplica
+                var bordaLum = px(qLum, 490, 1440);    // alfa 60 somado (sem corte de alfa baixo)
+                var frenteLum = px(qLum, 530, 1460);   // faixa de frente cobre o brilho
+                var chaoLum = px(qLum, 530, 1493);     // sem sombra do motor (ambas na cena)
+                var chaoNorm = px(qNorm, 530, 1493);   // ator normal projeta em ambas (elipse do nucleo opaco)
+                bool naoIgual = qNorm.Px.Length == qNao.Px.Length;
+                if (naoIgual) for (int i = 0; i < qNorm.Px.Length; i++) if (qNorm.Px[i] != qNao.Px[i]) { naoIgual = false; break; }
+                // macro efeito brilho na trilha luminosa: invisivel antes/depois, pico claro
+                int antesR = px(Compositor.RenderCena(epC, 3, 22, 1080, 1920), 530, 1440)[0];
+                int picoR = px(Compositor.RenderCena(epC, 3, 28, 1080, 1920), 530, 1440)[0];
+                int depoisR = px(Compositor.RenderCena(epC, 3, 38, 1080, 1920), 530, 1440)[0];
+                string expandido = EscritorCanonico.Escrever(epC, "# Luminoso");
+                File.WriteAllText(Path.Combine(pz, "episodio-expandido.md"), expandido);
+                var epExp = Carregador.Carregar(Path.Combine(pz, "episodio-expandido.md"));
+                bool expOk = expandido.Contains("- luminoso: sim") && epExp.Erros.Count == 0;
+                bool renderExpIgual = false;
+                if (expOk)
+                {
+                    var qa = Compositor.RenderCena(epC, 0, 0, 540, 960);
+                    var qb = Compositor.RenderCena(epExp, 0, 0, 540, 960);
+                    renderExpIgual = qa.Px.Length == qb.Px.Length;
+                    if (renderExpIgual) for (int i = 0; i < qa.Px.Length; i++) if (qa.Px[i] != qb.Px[i]) { renderExpIgual = false; break; }
+                }
+                File.WriteAllText(Path.Combine(pz, "episodio-erro.md"), md72.Replace("luminoso: sim", "luminoso: talvez"));
+                var epErro = Carregador.Carregar(Path.Combine(pz, "episodio-erro.md"));
+                bool invalidoRecusado = string.Join(";", epErro.Erros).Contains("luminoso invalido");
+                bool ok72 = epC.Erros.Count == 0
+                    && centroLum[0] == 255 && centroLum[1] == 216 && centroLum[2] == 139
+                    && centroNorm[0] == 82 && centroNorm[1] == 70 && centroNorm[2] == 49
+                    && centroLum[0] > centroNorm[0] + 100
+                    && bordaLum[0] == 79 && bordaLum[1] == 70 && bordaLum[2] == 70
+                    && frenteLum[0] == 6 && frenteLum[1] == 7 && frenteLum[2] == 10
+                    && chaoLum[0] == 19 && chaoLum[1] == 26 && chaoLum[2] == 49 && chaoNorm[0] < 19
+                    && naoIgual && antesR == 19 && picoR >= 220 && depoisR == 19
+                    && expOk && renderExpIgual && invalidoRecusado;
+                Registra("72-brilho-luminoso", ok72, "tint-cena 40 55 110 forca 80, fundo tingido (19,26,49): centro luminoso=(" + centroLum[0] + "," + centroLum[1] + "," + centroLum[2] + ") esperado (255,216,139) aditivo com clamp, mesmo sprite sem luminoso=(" + centroNorm[0] + "," + centroNorm[1] + "," + centroNorm[2] + ") esperado (82,70,49) mancha tingida; borda alfa 60 somada=(" + bordaLum[0] + "," + bordaLum[1] + "," + bordaLum[2] + ") esperado (79,70,70); frente cobre o brilho=(" + frenteLum[0] + "," + frenteLum[1] + "," + frenteLum[2] + ") esperado (6,7,10); chao sem sombra em ambas R=" + chaoLum[0] + " (fundo puro) x ator normal R=" + chaoNorm[0] + "; luminoso: nao byte-igual a nao declarar=" + naoIgual + "; efeito brilho luminoso antes/pico/depois R=" + antesR + "/" + picoR + "/" + depoisR + "; escritor emite e re-confere=" + expOk + ", render expandido igual=" + renderExpIgual + "; luminoso: talvez recusado=" + invalidoRecusado + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C74: id com hifen (miriam-busto, insert-*) e postura objeto
+            {
+                string pz = Path.Combine(varDir, "proj-hifen");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "miriam-busto", "poses"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "insert-acende", "poses"));
+                var fundoC = new Bitmap(1080, 1920); fundoC.Fill(40, 40, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                var busto = new Bitmap(100, 100); busto.Fill(200, 160, 120, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "miriam-busto", "poses", "focada.png"), Png.Encode(busto));
+                File.WriteAllText(Path.Combine(pz, "personagens", "miriam-busto", "miriam-busto.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"miriam-busto\",\n  \"poses\": [\n    { \"nome\": \"miriam-busto:focada\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 100 }, \"pivo\": { \"x\": 50, \"y\": 99 }, \"postura\": \"busto\" }\n  ]\n}");
+                var ins = new Bitmap(100, 100); ins.Fill(255, 190, 90, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "insert-acende", "poses", "a.png"), Png.Encode(ins));
+                File.WriteAllText(Path.Combine(pz, "objetos", "insert-acende", "insert-acende.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"insert-acende\",\n  \"poses\": [\n    { \"nome\": \"insert-acende:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 100 }, \"pivo\": { \"x\": 50, \"y\": 99 }, \"postura\": \"objeto\" }\n  ]\n}");
+                string mdHifen = "# Hifen\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 48\n\n## Elenco\n\n- miriam-busto\n\n## Objetos\n\n- insert-acende\n\n## Acervo\n\n- miriam-busto:focada = personagens/miriam-busto/poses/focada.png\n- insert-acende:a = objetos/insert-acende/poses/a.png\n\n## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha miriam-busto\n\n- ancora: pes\n- noChao: false\n- 0q pose miriam-busto:focada em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 46q em 540 1480\n\n### Trilha insert-acende\n\n- ancora: pes\n- noChao: false\n- 0q pose insert-acende:a em 300 1200 escala 100 rotacao 0 espelho nao corte\n- 46q em 320 1180\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), mdHifen);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                bool idsOk = Texto.IdValido("miriam-busto") && Texto.IdValido("insert-acende")
+                    && !Texto.IdValido("-busto") && !Texto.IdValido("busto-") && !Texto.IdValido("Miriam");
+                bool ok74 = idsOk && epC.Erros.Count == 0;
+                Registra("74-id-hifen-postura-objeto", ok74, "miriam-busto/insert-acende aceitos no elenco/objetos/acervo/trilha, postura objeto no sidecar sem erro; hifen nas pontas e maiuscula recusados=" + idsOk + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C75: defringe da fabrica (halo branco/rosa some, interior intacto)
+            {
+                string pz = Path.Combine(varDir, "proj-defringe");
+                Directory.CreateDirectory(pz);
+                var img = new Bitmap(200, 200);
+                for (int y = 58; y <= 141; y++) for (int x = 58; x <= 141; x++) img.Set(x, y, 255, 255, 255, 128); // halo branco
+                for (int y = 59; y <= 140; y++) for (int x = 59; x <= 140; x++) img.Set(x, y, 255, 180, 200, 160); // halo rosa
+                for (int y = 60; y <= 139; y++) for (int x = 60; x <= 139; x++) img.Set(x, y, 40, 90, 160, 255);   // corpo
+                string haloPath = Path.Combine(pz, "halo.png");
+                File.WriteAllBytes(haloPath, Png.Encode(img));
+                var rDef = RodarExe("defringe \"" + haloPath + "\" --erosao 1 --contato \"" + pz + "\"");
+                var limpa = Png.Load(haloPath);
+                Func<Bitmap, int, int, int[]> px75 = (bmp, x, y) =>
+                { int i = bmp.Idx(x, y); return new[] { (int)bmp.Px[i], bmp.Px[i + 1], bmp.Px[i + 2], bmp.Px[i + 3] }; };
+                var bordaFora = px75(limpa, 58, 100);   // anel branco externo
+                var bordaDentro = px75(limpa, 59, 100); // anel rosa interno
+                var interior = px75(limpa, 100, 100);
+                int compR = (bordaFora[0] * bordaFora[3] + 0x1a * (255 - bordaFora[3])) / 255; // sobre #1a1410
+                string contatoDef = Path.Combine(pz, "folha-contato-defringe.png");
+                bool contatoOk = false, contatoMagenta = false, contatoEscuro = false;
+                if (File.Exists(contatoDef))
+                {
+                    var contato = Png.Load(contatoDef);
+                    contatoOk = true;
+                    for (int i = 0; i < contato.Px.Length; i += 4)
+                    {
+                        if (contato.Px[i] == 255 && contato.Px[i + 1] == 0 && contato.Px[i + 2] == 255) contatoMagenta = true;
+                        if (contato.Px[i] == 0x1a && contato.Px[i + 1] == 0x14 && contato.Px[i + 2] == 0x10) contatoEscuro = true;
+                    }
+                }
+                int opacos1 = 0;
+                for (int i = 3; i < limpa.Px.Length; i += 4) if (limpa.Px[i] >= 250) opacos1++;
+                var rDef2 = RodarExe("defringe \"" + haloPath + "\" --erosao 1 --contato \"" + pz + "\"");
+                var limpa2 = Png.Load(haloPath);
+                int opacos2 = 0;
+                for (int i = 3; i < limpa2.Px.Length; i += 4) if (limpa2.Px[i] >= 250) opacos2++;
+                var interior2 = px75(limpa2, 100, 100);
+                var borda2 = px75(limpa2, 58, 100);
+                // extrair-folha chama defringe por padrao
+                var folha75 = new Bitmap(420, 320); folha75.Fill(239, 219, 181, 255);
+                for (int y = 40; y < 290; y++) for (int x = 160; x < 260; x++) folha75.Set(x, y, 180, 40, 40, 255);
+                string folha75Path = Path.Combine(pz, "folha.png");
+                File.WriteAllBytes(folha75Path, Png.Encode(folha75));
+                var rExt75 = RodarExe("extrair-folha \"" + folha75Path + "\" --personagem teste --poses a --saida \"" + Path.Combine(pz, "personagens", "teste") + "\"");
+                bool ok75 = rDef.Item1 == 0 && rDef.Item2.Contains("DEFRINGE_OK")
+                    && bordaFora[0] == 40 && bordaFora[1] == 90 && bordaFora[2] == 160 && bordaFora[3] <= 64
+                    && bordaDentro[0] == 40 && bordaDentro[1] == 90 && bordaDentro[2] == 160
+                    && interior[0] == 40 && interior[1] == 90 && interior[2] == 160 && interior[3] == 255
+                    && compR < 60 && contatoOk && contatoMagenta && contatoEscuro
+                    && rDef2.Item1 == 0 && opacos1 == opacos2 && opacos1 == 78 * 78
+                    && interior2[3] == 255 && borda2[3] > 0
+                    && rExt75.Item1 == 0 && rExt75.Item2.Contains("defringe erosao 1");
+                Registra("75-defringe", ok75, "halo branco/rosa: borda externa virou cor do corpo (40,90,160) alfa " + bordaFora[3] + " (era 255,255,255/128), anel rosa idem alfa " + bordaDentro[3] +
+                    "; interior intacto; composto sobre #1a1410 R=" + compR + " (sem halo claro); contato escuro+magenta=" + (contatoEscuro && contatoMagenta) +
+                    "; 2a rodada opacos " + opacos1 + "->" + opacos2 + " (nao destroi); extrair-folha defringe padrao=" + rExt75.Item2.Contains("defringe erosao 1"));
+            }
+
+            // --- C76: locacao persistente (item no mundo, camera muda a lente; chama acende)
+            {
+                string pz = Path.Combine(varDir, "proj-locacao");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "candeia", "poses"));
+                var fundoL = new Bitmap(1080, 1920); fundoL.Fill(26, 20, 16, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoL));
+                var baseC = new Bitmap(120, 160); baseC.Fill(120, 80, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "candeia", "poses", "base.png"), Png.Encode(baseC));
+                var chamaC = new Bitmap(40, 60); chamaC.Fill(255, 140, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "candeia", "poses", "chama.png"), Png.Encode(chamaC));
+                File.WriteAllText(Path.Combine(pz, "objetos", "candeia", "candeia.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"candeia\",\n  \"poses\": [\n" +
+                    "    { \"nome\": \"candeia:base\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 120, \"h\": 160 }, \"pivo\": { \"x\": 60, \"y\": 159 }, \"postura\": \"objeto\", \"sockets\": { \"pavio\": { \"x\": 60, \"y\": 20 } } },\n" +
+                    "    { \"nome\": \"candeia:chama\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 40, \"h\": 60 }, \"pivo\": { \"x\": 20, \"y\": 59 }, \"postura\": \"objeto\" }\n  ]\n}");
+                string cab76 = "# Locacao\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Objetos\n\n- candeia\n\n## Acervo\n\n- candeia:base = objetos/candeia/poses/base.png\n- candeia:chama = objetos/candeia/poses/chama.png\n\n" +
+                    "## Locacao casa_noite_busca\n\n- movel banquinho: topo 540 1200\n- item candeia: pose candeia:base em 540 1200 escala 100 suporte movel:banquinho chama candeia:chama acende 18q\n\n";
+                Func<int, string, string> cena76 = (n, camera) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- travas: estritas\n- locacao: casa_noite_busca\n- usa: candeia\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n" + camera + "\n";
+                string md76 = cab76
+                    + cena76(1, "- modo: travada\n- zoom: 1000")
+                    + "\n" + cena76(2, "- modo: pan\n- zoom: 1500\n- 0q em 180 480 corte\n- 46q em 180 480");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), md76);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                // centroide da base (120,80,40) nas duas lentes
+                Func<Bitmap, double[]> centroBase = bmp =>
+                {
+                    long sx = 0, sy = 0, n = 0;
+                    for (int y = 0; y < bmp.H; y++) for (int x = 0; x < bmp.W; x++)
+                    {
+                        int i = bmp.Idx(x, y);
+                        if (bmp.Px[i] == 120 && bmp.Px[i + 1] == 80 && bmp.Px[i + 2] == 40) { sx += x; sy += y; n++; }
+                    }
+                    return n == 0 ? new[] { -1.0, -1.0, 0.0 } : new[] { (double)sx / n, (double)sy / n, (double)n };
+                };
+                var q1 = Compositor.RenderCena(epC, 0, 30, 1080, 1920);
+                var q2 = Compositor.RenderCena(epC, 1, 10, 1080, 1920); // antes do acende: sem halo sobre a base
+                var q1Base = Compositor.RenderCena(epC, 0, 10, 1080, 1920);
+                var centro1 = centroBase(q1Base); var centro2 = centroBase(q2);
+                // mundo 540,1200 pivo; caixa 480..600 x 1041..1200, centro (539.5,1120)
+                // cena2 zoom1500 cam180,480: centro tela ((539.5-180)*1.5, (1120-480)*1.5) = (539,960)
+                bool lenteOk = Math.Abs(centro1[0] - 539.5) <= 2 && Math.Abs(centro1[1] - 1120) <= 2
+                    && Math.Abs(centro2[0] - 539) <= 3 && Math.Abs(centro2[1] - 960) <= 3;
+                // chama: ausente em 10q, presente em 30q; halo no pavio (540,1061) depois
+                Func<Bitmap, int> pxChama = bmp =>
+                {
+                    int n = 0;
+                    for (int i = 0; i < bmp.Px.Length; i += 4)
+                        if (bmp.Px[i] == 255 && bmp.Px[i + 1] >= 140 && bmp.Px[i + 2] <= 90) n++; // halo soma por cima da chama
+                    return n;
+                };
+                int chamaAntes = pxChama(Compositor.RenderCena(epC, 0, 10, 1080, 1920));
+                int chamaDepois = pxChama(q1);
+                int haloAntes = Compositor.RenderCena(epC, 0, 10, 1080, 1920).Px[(900 * 1080 + 540) * 4];
+                int haloDepois = q1.Px[(900 * 1080 + 540) * 4];
+                // redeclarar trilha manual do item em estritas = erro; fora, aviso e manual vence
+                string md76b = cab76.Replace("- quadros: 96", "- quadros: 48")
+                    + cena76(1, "- modo: travada\n- zoom: 1000")
+                    + "\n### Trilha candeia\n\n- ancora: pes\n- suporte: movel:banquinho\n- 0q pose candeia:base em 540 1200 escala 100 rotacao 0 espelho nao corte\n";
+                File.WriteAllText(Path.Combine(pz, "episodio-redeclara.md"), md76b);
+                var epB = Carregador.Carregar(Path.Combine(pz, "episodio-redeclara.md"));
+                bool redeclaraErro = string.Join(";", epB.Erros).Contains("redeclarada sobre item da locacao");
+                string expandido76 = EscritorCanonico.Escrever(epC, "# Locacao");
+                File.WriteAllText(Path.Combine(pz, "episodio-expandido.md"), expandido76);
+                var epExp76 = Carregador.Carregar(Path.Combine(pz, "episodio-expandido.md"));
+                bool escritorOk = expandido76.Contains("## Locacao casa_noite_busca") && expandido76.Contains("- usa: candeia")
+                    && !expandido76.Contains("### Trilha candeia") && epExp76.Erros.Count == 0;
+                bool ok76 = epC.Erros.Count == 0 && lenteOk && chamaAntes == 0 && chamaDepois > 500
+                    && haloAntes == 26 && haloDepois > 45 && redeclaraErro && escritorOk;
+                Registra("76-locacao-persistente", ok76, "item em 540 1200 do mundo: centroide cena1 zoom1000=(" + centro1[0].ToString("0") + "," + centro1[1].ToString("0") +
+                    ") cena2 zoom1500 cam180,480=(" + centro2[0].ToString("0") + "," + centro2[1].ToString("0") + ") esperado (539,960) mesma posicao de mundo; chama 10q=" + chamaAntes +
+                    "px 30q=" + chamaDepois + "px (acende 18q); halo no pavio R " + haloAntes + "->" + haloDepois +
+                    "; redeclarar em estritas erro=" + redeclaraErro + "; escritor emite locacao/usa e re-confere=" + escritorOk + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C77: suporte/sangriaBorda/requerOperador
+            {
+                string pz = Path.Combine(varDir, "proj-suporte");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                foreach (string obj in new[] { "caixa", "cabo", "insert" })
+                    Directory.CreateDirectory(Path.Combine(pz, "objetos", obj, "poses"));
+                var fundoS = new Bitmap(1080, 1920); fundoS.Fill(30, 30, 30, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoS));
+                var poseT = new Bitmap(200, 400); poseT.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseT));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"teste\", \"poses\": [ { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"sockets\": { \"mao\": { \"x\": 180, \"y\": 200 } } } ] }");
+                foreach (string obj in new[] { "caixa", "cabo", "insert" })
+                {
+                    var b = new Bitmap(200, 200); b.Fill(100, 160, 60, 255);
+                    File.WriteAllBytes(Path.Combine(pz, "objetos", obj, "poses", "a.png"), Png.Encode(b));
+                    string extra = obj == "cabo" ? ", \"requerOperador\": true" : "";
+                    File.WriteAllText(Path.Combine(pz, "objetos", obj, obj + ".poses.json"),
+                        "{ \"schema\": 1, \"personagem\": \"" + obj + "\", \"poses\": [ { \"nome\": \"" + obj + ":a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"objeto\"" + extra + " } ] }");
+                }
+                string cab77 = "# Suporte\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 24\n\n## Elenco\n\n- teste\n\n## Objetos\n\n- caixa\n- cabo\n- insert\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- caixa:a = objetos/caixa/poses/a.png\n- cabo:a = objetos/cabo/poses/a.png\n- insert:a = objetos/insert/poses/a.png\n\n";
+                Func<string, string, string> variante77 = (nome, corpoCena) =>
+                {
+                    string md = cab77 + "## Cena 1\n\n- exposicao: twos\n- duracao: 24q\n- transicao: corte\n" + corpoCena +
+                        "\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n";
+                    string path = Path.Combine(pz, "episodio-" + nome + ".md");
+                    File.WriteAllText(path, md);
+                    return path;
+                };
+                string trilhaTeste = "\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
+                // flutuante em estritas reprova; sem estritas so avisa
+                var epFlut = Carregador.Carregar(variante77("flutuante",
+                    "- travas: estritas\n" + trilhaTeste + "\n### Trilha caixa\n\n- ancora: pes\n- 0q pose caixa:a em 540 1000 escala 100 rotacao 0 espelho nao corte\n"));
+                bool flutErro = string.Join(";", epFlut.Erros).Contains("sem suporte nem sangriaBorda");
+                var epFlutLivre = Carregador.Carregar(variante77("flutuante-livre",
+                    trilhaTeste + "\n### Trilha caixa\n\n- ancora: pes\n- 0q pose caixa:a em 540 1000 escala 100 rotacao 0 espelho nao corte\n"));
+                bool flutAviso = epFlutLivre.Erros.Count == 0 && string.Join(";", epFlutLivre.Avisos).Contains("sem suporte nem sangriaBorda");
+                // sangrando de verdade aprova; sangria declarada dentro do quadro reprova
+                var epSangra = Carregador.Carregar(variante77("sangrando",
+                    "- travas: estritas\n" + trilhaTeste + "\n### Trilha insert\n\n- ancora: pes\n- sangriaBorda: true\n- 0q pose insert:a em 20 1000 escala 100 rotacao 0 espelho nao corte\n"));
+                bool sangraOk = epSangra.Erros.Count == 0;
+                var epSangraFalsa = Carregador.Carregar(variante77("sangria-falsa",
+                    "- travas: estritas\n" + trilhaTeste + "\n### Trilha insert\n\n- ancora: pes\n- sangriaBorda: true\n- 0q pose insert:a em 540 1000 escala 100 rotacao 0 espelho nao corte\n"));
+                bool sangraFalsaErro = string.Join(";", epSangraFalsa.Erros).Contains("sangriaBorda: true mas");
+                // cabo decepado: suporte chao nao basta; suporte ator aprova
+                var epCabo = Carregador.Carregar(variante77("cabo",
+                    "- travas: estritas\n" + trilhaTeste + "\n### Trilha cabo\n\n- ancora: pes\n- suporte: chao\n- 0q pose cabo:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n"));
+                bool caboErro = string.Join(";", epCabo.Erros).Contains("requerOperador");
+                var epCaboOk = Carregador.Carregar(variante77("cabo-ok",
+                    "- travas: estritas\n" + trilhaTeste + "\n### Trilha cabo\n\n- ancora: pes\n- suporte: ator:teste.mao\n- 0q pose cabo:a em 620 1300 escala 100 rotacao 0 espelho nao corte\n"));
+                bool caboOk = epCaboOk.Erros.Count == 0;
+                bool ok77 = flutErro && flutAviso && sangraOk && sangraFalsaErro && caboErro && caboOk;
+                Registra("77-suporte-sangria", ok77, "flutuante em estritas erro=" + flutErro + ", sem estritas so aviso=" + flutAviso +
+                    "; sangrando pela borda aprova=" + sangraOk + ", sangria falsa (caixa dentro) erro=" + sangraFalsaErro +
+                    "; cabo requerOperador com suporte chao erro=" + caboErro + ", com suporte ator:teste.mao aprova=" + caboOk);
+            }
+
+            // --- C78: sockets nomeados + alvo (VFX segue o dono)
+            {
+                string pz = Path.Combine(varDir, "proj-alvo");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "miriam", "poses"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "brilho", "poses"));
+                var fundoA = new Bitmap(1080, 1920); fundoA.Fill(20, 20, 30, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoA));
+                var mir = new Bitmap(200, 400); mir.Fill(90, 60, 120, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "miriam", "poses", "m07.png"), Png.Encode(mir));
+                File.WriteAllText(Path.Combine(pz, "personagens", "miriam", "miriam.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"miriam\", \"poses\": [ { \"nome\": \"miriam:m07\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"sockets\": { \"moeda_dedos\": { \"x\": 150, \"y\": 100 } } } ] }");
+                var bri = new Bitmap(60, 60); bri.Fill(255, 220, 80, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "brilho", "poses", "a.png"), Png.Encode(bri));
+                File.WriteAllText(Path.Combine(pz, "objetos", "brilho", "brilho.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"brilho\", \"poses\": [ { \"nome\": \"brilho:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 60, \"h\": 60 }, \"pivo\": { \"x\": 30, \"y\": 30 }, \"postura\": \"objeto\" } ] }");
+                string cab78 = "# Alvo\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 48\n\n## Elenco\n\n- miriam\n\n## Objetos\n\n- brilho\n\n## Acervo\n\n- miriam:m07 = personagens/miriam/poses/m07.png\n- brilho:a = objetos/brilho/poses/a.png\n\n" +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- travas: estritas\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha miriam\n\n- ancora: pes\n- 0q pose miriam:m07 em 400 1500 escala 100 rotacao 0 espelho nao corte\n- 46q em 700 1500 escala 150\n\n";
+                string md78 = cab78 + "### Trilha brilho\n\n- ancora: pes\n- luminoso: sim\n- alvo: miriam:m07.moeda_dedos\n- 0q pose brilho:a em 0 0 escala 100 rotacao 0 espelho nao corte\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), md78);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                Func<Bitmap, double[]> centroBrilho = bmp =>
+                {
+                    long sx = 0, sy = 0, n = 0;
+                    for (int y = 0; y < bmp.H; y++) for (int x = 0; x < bmp.W; x++)
+                    {
+                        int i = bmp.Idx(x, y);
+                        if (bmp.Px[i] == 255 && bmp.Px[i + 1] >= 220 && bmp.Px[i + 2] >= 80) { sx += x; sy += y; n++; } // aditivo: fundo soma junto
+                    }
+                    return n == 0 ? new[] { -1.0, -1.0 } : new[] { (double)sx / n, (double)sy / n };
+                };
+                var cb0 = centroBrilho(Compositor.RenderCena(epC, 0, 0, 1080, 1920));
+                var cb46 = centroBrilho(Compositor.RenderCena(epC, 0, 46, 1080, 1920));
+                // socket: 0q miriam 400,1500 esc100 -> (450,1201); 46q 700,1500 esc150 -> (775,1052)
+                bool segueOk = Math.Abs(cb0[0] - 449.5) <= 2 && Math.Abs(cb0[1] - 1200.5) <= 2
+                    && Math.Abs(cb46[0] - 774.5) <= 3 && Math.Abs(cb46[1] - 1051.5) <= 3;
+                // formato sem pose fixa (pose atual) tambem vale
+                File.WriteAllText(Path.Combine(pz, "episodio-atual.md"), md78.Replace("alvo: miriam:m07.moeda_dedos", "alvo: miriam.moeda_dedos"));
+                var epAtual = Carregador.Carregar(Path.Combine(pz, "episodio-atual.md"));
+                bool atualOk = epAtual.Erros.Count == 0;
+                // luminoso sem alvo em estritas reprova; alvo com x,y chutado reprova
+                File.WriteAllText(Path.Combine(pz, "episodio-sem-alvo.md"), md78.Replace("- alvo: miriam:m07.moeda_dedos\n", ""));
+                var epSem = Carregador.Carregar(Path.Combine(pz, "episodio-sem-alvo.md"));
+                bool semAlvoErro = string.Join(";", epSem.Erros).Contains("sem alvo");
+                File.WriteAllText(Path.Combine(pz, "episodio-chute.md"), md78.Replace("em 0 0 escala", "em 100 100 escala"));
+                var epChute = Carregador.Carregar(Path.Combine(pz, "episodio-chute.md"));
+                bool chuteErro = string.Join(";", epChute.Erros).Contains("x,y chutado");
+                // efeito sem alvo (trilha nao luminosa) tambem reprova em estritas
+                string mdEfeito78 = md78.Replace("- luminoso: sim\n- alvo: miriam:m07.moeda_dedos\n",
+                    "- 0q pose brilho:a em 450 1201 escala 100 rotacao 0 espelho nao opacidade 0 corte\n- 24q efeito: brilho duracao 12q seed 3\n")
+                    .Replace("- 0q pose brilho:a em 0 0 escala 100 rotacao 0 espelho nao corte\n", "");
+                File.WriteAllText(Path.Combine(pz, "episodio-efeito.md"), mdEfeito78);
+                var epEfeito78 = Carregador.Carregar(Path.Combine(pz, "episodio-efeito.md"));
+                bool efeitoSemAlvoErro = string.Join(";", epEfeito78.Erros).Contains("sem alvo");
+                bool ok78 = epC.Erros.Count == 0 && segueOk && atualOk && semAlvoErro && chuteErro && efeitoSemAlvoErro;
+                Registra("78-sockets-alvo", ok78, "brilho no socket moeda_dedos: centroide 0q=(" + cb0[0].ToString("0") + "," + cb0[1].ToString("0") +
+                    ") esperado (450,1201), 46q dono moveu+escalou 150=(" + cb46[0].ToString("0") + "," + cb46[1].ToString("0") + ") esperado (775,1052); " +
+                    "alvo sem pose fixa ok=" + atualOk + "; luminoso sem alvo em estritas erro=" + semAlvoErro + "; efeito sem alvo erro=" + efeitoSemAlvoErro + "; x,y chutado erro=" + chuteErro + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C79: perfilSombra (rasteiro/apoiado/em_pe/sem_sombra)
+            {
+                string pz = Path.Combine(varDir, "proj-perfil-sombra");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "bicho", "poses"));
+                var fundoP = new Bitmap(1080, 1920); fundoP.Fill(200, 200, 200, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoP));
+                var bicho = new Bitmap(300, 80); bicho.Fill(90, 60, 30, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "bicho", "poses", "a.png"), Png.Encode(bicho));
+                // pivo na esquerda (30,79): caixa 510..810 com em 540, centro da caixa 660
+                File.WriteAllText(Path.Combine(pz, "objetos", "bicho", "bicho.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"bicho\", \"poses\": [ { \"nome\": \"bicho:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 300, \"h\": 80 }, \"pivo\": { \"x\": 30, \"y\": 79 }, \"postura\": \"objeto\", \"perfilSombra\": \"rasteiro\" } ] }");
+                string cab79 = "# Perfil\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Objetos\n\n- bicho\n\n## Acervo\n\n- bicho:a = objetos/bicho/poses/a.png\n\n";
+                Func<int, string, string> cena79 = (n, perfil) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 24q\n- transicao: corte\n- sombra: procedural\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha bicho\n\n- ancora: pes\n- suporte: chao\n" + (perfil != null ? "- perfilSombra: " + perfil + "\n" : "") +
+                    "- 0q pose bicho:a em 540 1200 escala 100 rotacao 0 espelho nao corte\n\n";
+                string md79 = cab79 + cena79(1, null) + cena79(2, "em_pe") + cena79(3, "apoiado") + cena79(4, "sem_sombra");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), md79);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                // sombra abaixo da base (y>1200): centroide x, ultimo y escuro, largura em y=1210
+                Func<Bitmap, double[]> medeSombra = bmp =>
+                {
+                    long sx = 0, n = 0; int maxY = -1, minX1210 = int.MaxValue, maxX1210 = -1;
+                    for (int y = 1201; y < 1300; y++) for (int x = 0; x < bmp.W; x++)
+                    {
+                        int i = bmp.Idx(x, y);
+                        if (bmp.Px[i] < 195 && bmp.Px[i + 3] == 255)
+                        {
+                            sx += x; n++; if (y > maxY) maxY = y;
+                            if (y == 1210) { if (x < minX1210) minX1210 = x; if (x > maxX1210) maxX1210 = x; }
+                        }
+                    }
+                    return new[] { n == 0 ? -1.0 : (double)sx / n, (double)maxY, maxX1210 < 0 ? 0.0 : maxX1210 - minX1210 + 1, (double)n };
+                };
+                var sRast = medeSombra(Compositor.RenderCena(epC, 0, 0, 1080, 1920)); // sidecar rasteiro
+                var sEmPe = medeSombra(Compositor.RenderCena(epC, 1, 0, 1080, 1920));
+                var sApo = medeSombra(Compositor.RenderCena(epC, 2, 0, 1080, 1920));
+                var sSem = medeSombra(Compositor.RenderCena(epC, 3, 0, 1080, 1920));
+                bool ok79 = epC.Erros.Count == 0
+                    && Math.Abs(sRast[0] - 660) <= 15 && Math.Abs(sApo[0] - 660) <= 15 && Math.Abs(sEmPe[0] - 540) <= 15
+                    && sRast[1] < sApo[1] && sRast[2] > sApo[2]
+                    && sSem[3] == 0;
+                Registra("79-perfil-sombra", ok79, "centroide x da sombra sob a base: rasteiro(sidecar)=" + sRast[0].ToString("0") +
+                    " apoiado=" + sApo[0].ToString("0") + " (centro da caixa 660) x em_pe=" + sEmPe[0].ToString("0") + " (pivo 540); " +
+                    "rasteiro achatado: ultimo y escuro " + sRast[1] + " < apoiado " + sApo[1] + ", largura em y1210 " + sRast[2] + " > " + sApo[2] +
+                    "; sem_sombra px=" + sSem[3] + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C80: alinhar-ciclo (pivos pelo centro de apoio, salto lateral 0)
+            {
+                string pz = Path.Combine(varDir, "proj-alinhar-ciclo");
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var poseA80 = new Bitmap(200, 400);
+                for (int y = 0; y < 400; y++) for (int x = 20; x <= 119; x++) poseA80.Set(x, y, 180, 40, 40, 255);
+                var poseB80 = new Bitmap(220, 400);
+                for (int y = 0; y < 400; y++) for (int x = 80; x <= 199; x++) poseB80.Set(x, y, 40, 60, 180, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseA80));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "b.png"), Png.Encode(poseB80));
+                string sidecar80 = Path.Combine(pz, "personagens", "teste", "teste.poses.json");
+                File.WriteAllText(sidecar80,
+                    "{ \"schema\": 1, \"personagem\": \"teste\", \"poses\": [\n" +
+                    "  { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 10, \"y\": 10 } },\n" +
+                    "  { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 220, \"h\": 400 }, \"pivo\": { \"x\": 10, \"y\": 10 } } ] }");
+                var rAlinha = RodarExe("alinhar-ciclo \"" + sidecar80 + "\" teste:a teste:b");
+                int pax = -1, pay = -1, pbx = -1, pby = -1;
+                using (var doc = JsonDocument.Parse(File.ReadAllText(sidecar80)))
+                    foreach (var ent in doc.RootElement.GetProperty("poses").EnumerateArray())
+                    {
+                        if (ent.GetProperty("nome").GetString() == "teste:a") { pax = ent.GetProperty("pivo").GetProperty("x").GetInt32(); pay = ent.GetProperty("pivo").GetProperty("y").GetInt32(); }
+                        if (ent.GetProperty("nome").GetString() == "teste:b") { pbx = ent.GetProperty("pivo").GetProperty("x").GetInt32(); pby = ent.GetProperty("pivo").GetProperty("y").GetInt32(); }
+                    }
+                double centroA, centroB; int baseA, baseB;
+                Pivos.CentroApoioPes(poseA80, out centroA, out baseA);
+                Pivos.CentroApoioPes(poseB80, out centroB, out baseB);
+                double salto = Math.Abs((centroA - pax) - (centroB - pbx));
+                bool ok80 = rAlinha.Item1 == 0 && rAlinha.Item2.Contains("ALINHAR_CICLO_OK")
+                    && pax == 70 && pay == 399 && pbx == 140 && pby == 399 && salto <= 0.01;
+                Registra("80-alinhar-ciclo", ok80, "poses desalinhadas (pivo 10,10 nas duas): alinhar-ciclo gravou a=" + pax + "," + pay +
+                    " b=" + pbx + "," + pby + " (centros de apoio " + centroA.ToString("0.0") + "/" + centroB.ToString("0.0") +
+                    ", base 399); salto lateral ancorado no mesmo ponto=" + salto.ToString("0.00") + "px");
+            }
+
+            // --- C81: minMovimentoCorte (estatua reprova, atuacao aprova)
+            {
+                string pz = Path.Combine(varDir, "proj-min-movimento");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoM = new Bitmap(1080, 1920); fundoM.Fill(30, 30, 40, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoM));
+                var poseM = new Bitmap(200, 400); poseM.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseM));
+                var poseM2 = new Bitmap(200, 400); poseM2.Fill(0, 0, 192, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "b.png"), Png.Encode(poseM2));
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a-olhos.png"), Png.Encode(poseM));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"teste\", \"poses\": [\n" +
+                    "  { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } },\n" +
+                    "  { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } },\n" +
+                    "  { \"nome\": \"teste:a+olhos-fechados\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } } ] }");
+                string cab81 = "# MinMov\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 48\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n- teste:a+olhos-fechados = personagens/teste/poses/a-olhos.png\n\n";
+                Func<string, string, int, string> variante81 = (nome, trilha, duracao) =>
+                {
+                    string md = cab81.Replace("- quadros: 48", "- quadros: " + duracao) +
+                        "## Cena 1\n\n- exposicao: twos\n- duracao: " + duracao + "q\n- transicao: corte\n- travas: estritas\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n" + trilha;
+                    string path = Path.Combine(pz, "episodio-" + nome + ".md");
+                    File.WriteAllText(path, md);
+                    return path;
+                };
+                var epEstatua = Carregador.Carregar(variante81("estatua",
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 46q rotacao 1\n", 48));
+                bool estatuaErro = string.Join(";", epEstatua.Erros).Contains("minMovimento");
+                var epTroca = Carregador.Carregar(variante81("troca",
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 24q troca teste:b\n", 48));
+                bool trocaOk = epTroca.Erros.Count == 0;
+                var epBusto = Carregador.Carregar(variante81("busto",
+                    "- piscada: sim seed 7\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n", 48));
+                bool bustoOk = epBusto.Erros.Count == 0;
+                var epCurta = Carregador.Carregar(variante81("curta",
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n", 24));
+                bool curtaOk = epCurta.Erros.Count == 0;
+                var epDesloca = Carregador.Carregar(variante81("desloca",
+                    "- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 46q em 565 1500\n", 48));
+                bool deslocaOk = epDesloca.Erros.Count == 0;
+                // sem travas estritas: aviso, nao erro
+                string mdLivre81 = File.ReadAllText(variante81("estatua", "", 48)).Replace("- travas: estritas\n", "");
+                // (variante estatua ja gravada; regrava sem a linha de travas com a trilha da estatua)
+                mdLivre81 = cab81 + "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 46q rotacao 1\n";
+                File.WriteAllText(Path.Combine(pz, "episodio-livre.md"), mdLivre81);
+                var epLivre = Carregador.Carregar(Path.Combine(pz, "episodio-livre.md"));
+                bool livreAviso = epLivre.Erros.Count == 0 && string.Join(";", epLivre.Avisos).Contains("minMovimento");
+                bool ok81 = estatuaErro && trocaOk && bustoOk && curtaOk && deslocaOk && livreAviso;
+                Registra("81-min-movimento", ok81, "cena 48q (>1,2s) estatua com inclinacao de 1 grau em estritas erro=" + estatuaErro +
+                    "; ciclo com troca de pose aprova=" + trocaOk + "; busto respirar+piscada aprova=" + bustoOk +
+                    "; cena curta 24q estatua aprova=" + curtaOk + "; deslocamento 25px aprova=" + deslocaOk +
+                    "; sem estritas so aviso=" + livreAviso);
+            }
+
+            // --- C82: janelaNoite (mascara de janela em cena noturna)
+            {
+                string pz = Path.Combine(varDir, "proj-janela-noite");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoJ = new Bitmap(1080, 1920); fundoJ.Fill(180, 180, 190, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoJ));
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo2.png"), Png.Encode(fundoJ));
+                File.WriteAllText(Path.Combine(pz, "cenarios", "fundo2.cenario.json"),
+                    "{ \"schema\": 1, \"walkablePoly\": [[0,1200],[1080,1200],[1080,1920],[0,1920]], \"janelas\": [ { \"x\": 400, \"y\": 300, \"w\": 280, \"h\": 400, \"forca\": 60 } ] }");
+                var poseJ = new Bitmap(200, 400); poseJ.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseJ));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{ \"schema\": 1, \"personagem\": \"teste\", \"poses\": [ { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } } ] }");
+                string cab82 = "# Janela\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 72\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
+                Func<int, string, string, string> cena82 = (n, camada, tint) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 24q\n- transicao: corte\n" + tint +
+                    "\n### Camadas\n\n- " + camada + "\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
+                    "### Trilha teste\n\n- ancora: pes\n- noChao: false\n- 0q pose teste:a em 200 1700 escala 100 rotacao 0 espelho nao corte\n\n";
+                string md82 = cab82
+                    + cena82(1, "fundo: cenarios/fundo.png parallax 100 janelaNoite 400 300 280 400 60", "- tint-cena: 70 90 140 60\n")
+                    + cena82(2, "fundo: cenarios/fundo2.png parallax 100", "- tint-cena: 70 90 140 60\n")
+                    + cena82(3, "fundo: cenarios/fundo.png parallax 100 janelaNoite 400 300 280 400 60", "");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), md82);
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                Func<Bitmap, int, int, int[]> px82 = (bmp, x, y) =>
+                { int i = bmp.Idx(x, y); return new[] { (int)bmp.Px[i], bmp.Px[i + 1], bmp.Px[i + 2] }; };
+                var qJ1 = Compositor.RenderCena(epC, 0, 0, 1080, 1920);
+                var dentro1 = px82(qJ1, 540, 500); var fora1 = px82(qJ1, 200, 500);
+                var qJ2 = Compositor.RenderCena(epC, 1, 0, 1080, 1920);
+                var dentro2 = px82(qJ2, 540, 500); var fora2 = px82(qJ2, 200, 500);
+                var qJ3 = Compositor.RenderCena(epC, 2, 0, 1080, 1920);
+                var dentro3 = px82(qJ3, 540, 500);
+                bool avisoSemTint = string.Join(";", epC.Avisos).Contains("janelaNoite declarada sem tint-cena");
+                // fora: tint sobre (180,180,190) = (101,109,138); dentro: janela 60 antes do tint = (52,63,105)
+                bool ok82 = epC.Erros.Count == 0
+                    && fora1[0] == 101 && fora1[1] == 109 && fora1[2] == 138
+                    && dentro1[0] == 52 && dentro1[1] == 63 && dentro1[2] == 104
+                    && dentro2[0] == 52 && dentro2[2] == 104 && fora2[0] == 101
+                    && dentro3[0] == 180 && avisoSemTint;
+                Registra("82-janela-noite", ok82, "camada janelaNoite 400 300 280 400 forca 60 + tint-cena: dentro do vao=(" + dentro1[0] + "," + dentro1[1] + "," + dentro1[2] +
+                    ") esperado (52,63,104) escurece e azula, fora=(" + fora1[0] + "," + fora1[1] + "," + fora1[2] + ") esperado (101,109,138) so tint; " +
+                    "sidecar janelas dentro R=" + dentro2[0] + " fora R=" + fora2[0] + "; sem tint-cena nao aplica (R=" + dentro3[0] + ") e avisa=" + avisoSemTint + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+            // --- C83: defringe ilhas internas fechadas (31/12)
+            {
+                string pz = Path.Combine(varDir, "proj-ilhas");
+                Directory.CreateDirectory(pz);
+                var img = new Bitmap(200, 200);
+                for (int y = 40; y <= 159; y++) for (int x = 40; x <= 159; x++) img.Set(x, y, 60, 35, 25, 255); // cabelo
+                for (int y = 80; y <= 99; y++) for (int x = 80; x <= 99; x++) img.Set(x, y, 245, 240, 235, 255); // ilha branca cercada
+                for (int y = 120; y <= 135; y++) for (int x = 155; x <= 174; x++) img.Set(x, y, 240, 238, 230, 255); // ilha encostando em transparente
+                for (int y = 0; y <= 19; y++) for (int x = 0; x <= 19; x++) img.Set(x, y, 245, 245, 245, 255); // claro na borda: nao mexe
+                string path = Path.Combine(pz, "cabelo.png");
+                File.WriteAllBytes(path, Png.Encode(img));
+                var r = RodarExe("defringe \"" + path + "\" --erosao 1 --contato \"" + pz + "\"");
+                var limpa = Png.Load(path);
+                Func<int,int,int[]> px = (x,y) => { int i=limpa.Idx(x,y); return new[]{(int)limpa.Px[i],limpa.Px[i+1],limpa.Px[i+2],limpa.Px[i+3]}; };
+                var ilha = px(90,90); var fibra = px(170,128); var borda = px(10,10); var corpo = px(60,60);
+                bool ok83 = r.Item1 == 0 && r.Item2.Contains("ilhasInternas=")
+                    && ilha[0] == 60 && ilha[1] == 35 && ilha[3] == 255
+                    && (fibra[3] == 0 || fibra[0] < 200) && borda[0] == 245 && corpo[0] == 60;
+                Registra("83-defringe-ilhas-internas", ok83, "ilha cercada repintada cor do cabelo=(" + ilha[0] + "," + ilha[1] + ") alfa " + ilha[3] + "; ilha entre fibras alfa=" + fibra[3] + " (transparente); claro na borda intacto R=" + borda[0] + "; saida=" + r.Item2.Trim());
+            }
+
+            // --- C84: defringe despill de magenta (31/12 v5)
+            {
+                string pz = Path.Combine(varDir, "proj-despill");
+                Directory.CreateDirectory(pz);
+                var img = new Bitmap(200, 200);
+                for (int y = 40; y <= 159; y++) for (int x = 40; x <= 159; x++) img.Set(x, y, 60, 35, 25, 255); // cabelo
+                for (int y = 40; y <= 159; y++) for (int x = 36; x <= 39; x++) img.Set(x, y, 150, 40, 140, 255); // franja roxa na borda
+                for (int y = 90; y <= 109; y++) for (int x = 90; x <= 109; x++) img.Set(x, y, 120, 40, 115, 255); // roxo legitimo interior
+                string path = Path.Combine(pz, "cabelo.png");
+                File.WriteAllBytes(path, Png.Encode(img));
+                var r = RodarExe("defringe \"" + path + "\" --erosao 1 --contato \"" + pz + "\"");
+                var limpa = Png.Load(path);
+                Func<int,int,int[]> px = (x,y) => { int i=limpa.Idx(x,y); return new[]{(int)limpa.Px[i],limpa.Px[i+1],limpa.Px[i+2],limpa.Px[i+3]}; };
+                var franja = px(38,100); var interior = px(100,100); var cabelo = px(60,60);
+                int excessoFranja = Math.Min(franja[0], franja[2]) - franja[1];
+                bool ok84 = r.Item1 == 0 && r.Item2.Contains("pxDespill=")
+                    && excessoFranja <= 8 && interior[0] == 120 && interior[2] == 115
+                    && cabelo[0] == 60 && cabelo[1] == 35;
+                Registra("84-defringe-despill-magenta", ok84, "franja roxa excesso min(R,B)-G=" + excessoFranja + " (era 100); roxo interior intacto=(" + interior[0] + "," + interior[2] + "); cabelo intacto; saida=" + r.Item2.Trim());
             }
 
             Fim(provaDir);
