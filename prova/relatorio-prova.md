@@ -28,7 +28,7 @@
 - CRITERIO 24-corte-pes-cravados: PASSOU - corte seco pose A->B no quadro 24 (pivos 70 e 130, centro da caixa 100): corpo x 490..589 -> 490..589; base dos pes y=1500 -> y=1500; pixel dos pes (539,1500) -> (539,1500); cajado verde x 590..659 -> 420..489 (trocou de lado, pes nao)
 - CRITERIO 25-macro-caminhar: PASSOU - caminhar 0q..48q de 120 ate 540, 4 passos, poses a/b: x 120 -> 540; bob medido 4px (1,2% de 400px = 4,8); trocas de pose 4 (teste:a,teste:b,teste:a,teste:b); inclinacao -100..100 centigraus; conferencia ok
 - CRITERIO 26-macro-compoe: PASSOU - caminhada com keyframes de escala 100->60 (perspectiva): escala-y final 6000 centipercent (a do keyframe, sem briga), x final 540, rotacao base 5 + inclinacao do passo = 400..600 centigraus; respirar sobre rotacao 7: escala-y oscila 10000..10050 centipercent (0,5%), rotacao segue 700
-- CRITERIO 27-avisos-movimento: PASSOU - cena ruim: moonwalk=True, salto=True, slideshow=True, escala=True, z-index=True; cena limpa (macro caminhar a favor do olhar, escalas sãs, ordem certa) sem nenhum aviso=True; total de avisos=6
+- CRITERIO 27-avisos-movimento: PASSOU - cena ruim: moonwalk=True, salto=True, slideshow=True, escala=True, z-index=True; cena limpa (macro caminhar a favor do olhar, escalas sãs, ordem certa) sem nenhum aviso=True; total de avisos=7
 - CRITERIO 28-validador-recorte: PASSOU - fragmento meio-corpo acusado por irmas=True e por linha reta=True; ajoelhado (postura propria, base irregular) sem aviso=True; avisos=3
 - CRITERIO 29-limpeza-ilha: PASSOU - ilha bege entre pernas escuras removida (restante 0px de 9600); mancha creme cercada por tecido claro preservada (8000px de 8000); removidos=9400
 - CRITERIO 30-pivo-anatomico: PASSOU - pes em x50..89 e x200..239 (centros 69 e 219): pivo estimado x=144 (ponto medio 144)
@@ -37,7 +37,7 @@
 - CRITERIO 33-validador-borda-folha: PASSOU - base da folha acusada mesmo com padding no PNG=True; topo acusado=True; pose com margem sem aviso=True; avisos=3
 - CRITERIO 34-opacidade-sombra: PASSOU - erros= fade opacidade 0->100 em 24q: vermelho centro 0q=32 (fundo), 12q=111 (meio), 24q=192 (cheio); sombra assada com sombra:sim=25 (escurece), com sombra:nao=32 (fundo puro)
 - CRITERIO 35-extrator-folha: PASSOU - extrair-folha saiu 0; PNG = retangulo + 2*pad(6)=True; hashPng bate=True; pivo entre os pes na sola=True
-- CRITERIO 36-render-paralelo: PASSOU - serial 3723ms x paralelo 3680ms (grau padrao nucleos-2); PNG identicos 48/48
+- CRITERIO 36-render-paralelo: PASSOU - serial 2828ms x paralelo 3022ms (grau padrao nucleos-2); PNG identicos 48/48
 - CRITERIO 37-falsos-verdes-conferir: PASSOU - crossfade maior que cena seguinte=True; fade na ultima cena=True; duas trilhas mesmo nome=True; acervo repetido=True; acervo de outro personagem=True; primeiro_plano plano fundo=True (todos erro, antes passavam)
 - CRITERIO 38-alfa-base-e-frente: PASSOU - base com buraco transparente na janela vira erro=True; primeiro_plano sem plano declarado desenha sobre o personagem (verde no centro=192, esperado 192)
 - CRITERIO 39-deslize-e-fora-quadro: PASSOU - deslize de 600px em 94q avisado=True (teto de 400 removido); personagem fora do quadro a cena inteira com camera pan avisado=True
@@ -51,5 +51,10 @@
 - CRITERIO 47-respirar-fase: PASSOU - dois personagens respirando do mesmo quadro: fases distintas=True (sem coro); escala 90 gera 31 valores distintos de escala-y (antes 5 degraus); amplitude ciclo 1=31 < ciclo 3=45 centipercent (entrada suave, alvo 45)
 - CRITERIO 48-caminhar-sem-re: PASSOU - marco 96q na posicao inicial recusado=True; de != base recusado=True; termina teste:a nas duas pernas (ida e volta por macro)=teste:a/teste:a sem erro=True 
 - CRITERIO 49-fps-segundos: PASSOU - mesmo roteiro em segundos: duracao 2s = 48q a 24fps e 60q a 30fps; caminhada 0s..2s termina em x=540/540 nos dois (duracao em segundos igual); erros=
+- CRITERIO 50-chao-walkable-profundidade: PASSOU - personagem na parede (pe 540 900, poly y1200..1800) acusado=True; profundidade acusada=True; escala 40 com pe na referencia acusada (esperada ~100)=True; cena no chao com escala certa sem aviso=True; ordem: pe desenha o pe da frente por ultimo (centro vermelho)=True; erros=
+- CRITERIO 51-sombra-procedural: PASSOU - centro x da sombra 0q=540.0 e 24q (altura 120 + rotacao 10)=540.0, base y=1516->1514 (presa ao chao; encolhe um pouco com a altura); base do corpo subiu 103px; groundShadow:false sem sombra=True; sombra assada apagada fora da elipse=True; erros=
+- CRITERIO 52-gaze-direcao: PASSOU - gaze pra fora na borda=True; eyeline errada=True; cabeca coberta=True; canFlip:true espelhado sem erro/aviso=True; canFlip:false espelhado conferir=2 (2=erro duro)=True
+- CRITERIO 53-pose-base: PASSOU - agachada pintada na metade (200px, corpoPx 100 contra base 200) renderiza 400px de altura com escala 100 (herdou a razao da poseBase); sem corpoPx renderiza 200px e avisa=True; erros=
+- CRITERIO 54-pe-plantado: PASSOU - deslize do pe de apoio dentro do passo: pior 0.8px por desenho (plantado); plantas em x=166,271,376,481 (avancam ~105px por passo); pivo termina x=540 (ate 540); pendulo -747..747 centigraus; sem aviso de salto=True; erros=
 
 RESULTADO: prova verde, todos os criterios passaram.

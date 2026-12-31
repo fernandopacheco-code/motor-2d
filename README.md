@@ -92,8 +92,46 @@ conferência; o conferir e o render só veem marcos comuns):
   interpola em ones mesmo em cena twos (poses seguram, o fade não).
   Nasce opcional: sem o canal, a trilha é sempre 100. Uso: personagem
   observador que surge e some sem interagir com o elenco
-- **`sombra: nao` por cena**: desliga a sombra oval assada nos PNGs
-  (pixels de alfa baixo) em cena aérea/sem chão, ex. céu
+- **`sombra: nao` por cena** (ou `groundShadow: false`): desliga a
+  sombra oval assada nos PNGs (pixels de alfa baixo) em cena
+  aérea/sem chão, ex. céu. **`sombra: procedural`**: o motor desenha
+  uma elipse suave no pivô dos pés, presa ao chão — não gira com a
+  inclinação, não sobe com o bob, não respira com a escala-y; com o
+  canal `altura N` (px acima do chão, o bob da macro caminhar já usa)
+  o corpo sobe e a sombra fica, encolhendo e clareando. No modo
+  procedural a sombra assada de alfa baixo é apagada na composição
+  (limite conhecido: véu translúcido de alfa ≤80 também some; a
+  extração/BiRefNet limpa o resto na origem)
+- **chão do cenário** (`<camada>.cenario.json` ao lado do PNG da
+  camada base, coordenadas do mestre): `walkablePoly` (polígono do
+  chão caminhável), `horizonte` e `referencia {y, altura, escala}`.
+  O conferir avisa pé fora do polígono (parede, vaso, mesa) e escala
+  incoerente com a profundidade (esperada pela referência, tolerância
+  de 35%). Sem sidecar, nenhuma trava de chão. Avisos, não erros:
+  exceção intencional (Vigia fora do chão) vai pro `aceitos.txt`
+- **`ordem: pe` por cena**: desenha as trilhas ordenadas pelo pé
+  (footY) em vez da ordem do roteiro, estável nos empates
+- **poseBase no manifesto**: sidecar ganha `"poseBase": "miriam:m01"`
+  e cada pose declara `corpoPx` (medida do corpo naquela pintura). A
+  pose herda a razão px/tela da pose base pelo tamanho do corpo —
+  pose agachada pintada em outro zoom não encolhe nem estica o
+  personagem, e nunca normaliza pela altura total do PNG. Pose sem
+  `corpoPx` avisa e vale a escala declarada crua
+- **direção no sidecar**: `gaze` (olhar da pintura, separado de
+  `facing`, a direção do corpo), `canFlip` (raiz ou por pose) e
+  `cabeca {x,y,w,h}`. Travas no conferir: gaze pra fora nos últimos
+  25% da borda, eyeline errada quando a trilha declara `olha: nome`,
+  e cabeça coberta por quem desenha na frente (≥30% da caixa da
+  cabeça; sem caixa declarada usa o topo da caixa opaca).
+  `canFlip: false` espelhado é **erro duro** (identidade fixa não
+  espelha; gere a pose olhando pro outro lado); sem declaração segue
+  o aviso de sempre; `canFlip: true` libera
+- **pé plantado na caminhada**: com `peApoio {x,y}` no sidecar de
+  todas as poses da macro, o caminhar vira pêndulo invertido — o
+  corpo gira sobre o pé de apoio plantado (deslize medido <1px por
+  desenho) e o pé novo planta um passo à frente na troca de pose,
+  sem o freio smoothstep a cada passo. Sem `peApoio`, a caminhada
+  legada fica bit a bit igual
 - **`Motor2D quadro <projeto> <cena> <quadro> --saida arq.png`** e
   **`Motor2D prancha <projeto> --saida pasta`**: 1 quadro ou 2 quadros
   por cena (1/4 e 3/4) renderizados para verificação visual antes da
@@ -221,7 +259,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 49 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 54 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
