@@ -37,7 +37,7 @@
 - CRITERIO 33-validador-borda-folha: PASSOU - base da folha acusada mesmo com padding no PNG=True; topo acusado=True; pose com margem sem aviso=True; avisos=3
 - CRITERIO 34-opacidade-sombra: PASSOU - erros= fade opacidade 0->100 em 24q: vermelho centro 0q=32 (fundo), 12q=111 (meio), 24q=192 (cheio); sombra assada com sombra:sim=25 (escurece), com sombra:nao=32 (fundo puro)
 - CRITERIO 35-extrator-folha: PASSOU - extrair-folha saiu 0; PNG = retangulo + 2*pad(6)=True; hashPng bate=True; pivo entre os pes na sola=True
-- CRITERIO 36-render-paralelo: PASSOU - serial 2828ms x paralelo 3022ms (grau padrao nucleos-2); PNG identicos 48/48
+- CRITERIO 36-render-paralelo: PASSOU - serial 3090ms x paralelo 2421ms (grau padrao nucleos-2); PNG identicos 48/48
 - CRITERIO 37-falsos-verdes-conferir: PASSOU - crossfade maior que cena seguinte=True; fade na ultima cena=True; duas trilhas mesmo nome=True; acervo repetido=True; acervo de outro personagem=True; primeiro_plano plano fundo=True (todos erro, antes passavam)
 - CRITERIO 38-alfa-base-e-frente: PASSOU - base com buraco transparente na janela vira erro=True; primeiro_plano sem plano declarado desenha sobre o personagem (verde no centro=192, esperado 192)
 - CRITERIO 39-deslize-e-fora-quadro: PASSOU - deslize de 600px em 94q avisado=True (teto de 400 removido); personagem fora do quadro a cena inteira com camera pan avisado=True
@@ -56,18 +56,17 @@
 - CRITERIO 52-gaze-direcao: PASSOU - gaze pra fora na borda=True; eyeline errada=True; cabeca coberta=True; canFlip:true espelhado sem erro/aviso=True; canFlip:false espelhado conferir=2 (2=erro duro)=True
 - CRITERIO 53-pose-base: PASSOU - agachada pintada na metade (200px, corpoPx 100 contra base 200) renderiza 400px de altura com escala 100 (herdou a razao da poseBase); sem corpoPx renderiza 200px e avisa=True; erros=
 - CRITERIO 54-pe-plantado: PASSOU - deslize do pe de apoio dentro do passo: pior 0.8px por desenho (plantado); plantas em x=166,271,376,481 (avancam ~105px por passo); pivo termina x=540 (ate 540); pendulo -747..747 centigraus; sem aviso de salto=True; erros=
-
 - CRITERIO 55-extrator-bordas-ingestao: PASSOU - figura cortada topo+base recusada=True (saiu 1); --permitir-borda assume com aviso=True; folha limpa: contato magenta=True, alfa<10 zerado=True, --sem-sombra sem veu alfa<=80=True
 - CRITERIO 56-limpeza-figura-toda: PASSOU - fundo entre braco e tronco removido (restante 0px), manga intacta=True; mancha creme preservada 8000px e marcada revisao=1comp/8000px; franja removida=120px; furo restaurado da folha=1296px
 - CRITERIO 57-prancha-qa: PASSOU - prancha saiu 3 (3=defeito); pivo fora do piso=True, caixa fora=True, area preta=True, pico de diferenca=True; quadro 1080x1920=True, overlay chao verde + pivo magenta=True, relatorio=True
 - CRITERIO 58-estrito-chao-debug: PASSOU - conferir normal avisa terrestre sem poly=True (saiu 0); --estrito barra so a cena 1=True (saiu 3); aereo declarado + poly passam=True; prancha sem --debug limpa=True, com --debug poly+pivos=True
-
 - CRITERIO 59-sombra-recorte: PASSOU - silhueta +10px: direita do corpo=145 (escurece), esquerda=200 (fundo puro); com altura 120 e rotacao 10 a sombra segue no chao (direita=145, base do corpo y=1397); override por trilha sobre cena procedural=145; erros=
 - CRITERIO 60-tint-halo-vinheta: PASSOU - tint 255 128 0 a 20% sobre branco=(255,229,204) esperado (255,229,204); halo perto=159 longe=100 tremor 12q=157 deterministico=True; vinheta canto=60 centro=100; erros=
 - CRITERIO 61-preso-rolar: PASSOU - moeda presa a mao com atraso 2: centro x em 24q=562 (esperado 563); rolar 620px raio 40: fim em 820 1560 giro acumulado=888 graus (sem teto de 360); expandido confere=True; erros=
 - CRITERIO 62-piscada: PASSOU - 240q (10s) seed 42: 2 piscadas de 4q (um desenho em twos), 8 quadros fechados; mesma seed repete identico=True; erros=
-- CRITERIO 63-multiplano-desfoque: PASSOU - batente frente parallax 160 cobre o ator=True; pan 100: marca do fundo (50) andou 50px, batente (160) andou 160px; gradiente da borda desfoque 8=11px x nitido=0px; cache mesma referencia=True (1054ms -> 0ms); render 6 quadros 540x960 com desfoque=57ms sem=54ms; erros=
+- CRITERIO 63-multiplano-desfoque: PASSOU - batente frente parallax 160 cobre o ator=True; pan 100: marca do fundo (50) andou 50px, batente (160) andou 160px; gradiente da borda desfoque 8=11px x nitido=0px; cache mesma referencia=True (1437ms -> 0ms); render 6 quadros 540x960 com desfoque=61ms sem=58ms; erros=
 - CRITERIO 64-particulas-poeira: PASSOU - 120 particulas seed 9: 2388px de brilho dentro da area, 0 fora; mesmo quadro repete identico=True; drift 30q->60q mudou 2800px; erros=
-- CRITERIO 65-amostragem-ab: PASSOU - listras 4px escala 40 girando 0,4 grau/desenho, 9 desenhos 540x960: vizinho fervilhar=6.1 serrilhado=29.4 tempo=34ms; suave fervilhar=6.1 serrilhado=25.6 tempo=108ms; area fervilhar=1.0 serrilhado=5.1 tempo=383ms; recomendacao: padrao segue vizinho (compatibilidade bit a bit); cena de maquete com micro-movimento usa area
+- CRITERIO 65-amostragem-ab: PASSOU - listras 4px escala 40 girando 0,4 grau/desenho, 9 desenhos 540x960: vizinho fervilhar=6.1 serrilhado=29.4 tempo=39ms; suave fervilhar=6.1 serrilhado=25.6 tempo=117ms; area fervilhar=1.0 serrilhado=5.1 tempo=451ms; recomendacao: padrao segue vizinho (compatibilidade bit a bit); cena de maquete com micro-movimento usa area
+- CRITERIO 66-sombra-ambas: PASSOU - recorte em ambas=161 (so recorte=145, so procedural=200); elipse nos pes em ambas=181 (so procedural=173, so recorte=200); esquerda pura=200; erros=
 
 RESULTADO: prova verde, todos os criterios passaram.

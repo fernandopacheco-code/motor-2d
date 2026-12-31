@@ -60,13 +60,16 @@ using System.Threading.Tasks;
 // camada/prop (box blur separavel 3 passadas cacheado), particulas de
 // poeira deterministicas por seed e amostragem "area" (media da pegada).
 // Tudo opt-in: roteiro e sidecar sem os campos novos renderizam como antes.
+// Dracma (2026-12-30): sombra: ambas compoe procedural (ancora os pes) +
+// recorte leve (relevo papercraft) no mesmo ator, cada uma a 70% pra nao
+// dobrar o escuro na sobreposicao; modos antigos intactos bit a bit.
 
 namespace Motor2D
 {
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.8.0"; // Bloco 5 (Acabamento/maquete): sombra recorte, tint+halo+vinheta, prop preso/rolar, piscada, desfoque multiplano, particulas, amostragem area
+        public const string Versao = "2.9.0"; // Dracma: sombra ambas (procedural no chao + recorte leve no mesmo ator, sutil)
     }
 
     // ============================== BITMAP ==============================
@@ -676,7 +679,8 @@ namespace Motor2D
                 else if (v == "nao") cena.SombraModo = "nao";
                 else if (v == "procedural") cena.SombraModo = "procedural";
                 else if (v == "recorte") cena.SombraModo = "recorte";
-                else throw new Exception("sombra invalida (sim, nao, procedural ou recorte)");
+                else if (v == "ambas") cena.SombraModo = "ambas";
+                else throw new Exception("sombra invalida (sim, nao, procedural, recorte ou ambas)");
                 cena.Sombra = cena.SombraModo != "nao";
             }
             else if (c.StartsWith("groundShadow:"))
@@ -686,7 +690,8 @@ namespace Motor2D
                 else if (v == "true" || v == "sim") cena.SombraModo = "assada";
                 else if (v == "procedural") cena.SombraModo = "procedural";
                 else if (v == "recorte") cena.SombraModo = "recorte";
-                else throw new Exception("groundShadow invalido (true, false, procedural ou recorte)");
+                else if (v == "ambas") cena.SombraModo = "ambas";
+                else throw new Exception("groundShadow invalido (true, false, procedural, recorte ou ambas)");
                 cena.Sombra = cena.SombraModo != "nao";
             }
             else if (c.StartsWith("ordem:"))
@@ -809,8 +814,8 @@ namespace Motor2D
             {
                 string v = c.Substring(7).Trim();
                 if (v == "sim" || v == "assada") trilha.SombraModo = "assada";
-                else if (v == "nao" || v == "procedural" || v == "recorte") trilha.SombraModo = v;
-                else throw new Exception("sombra de trilha invalida (assada, nao, procedural ou recorte)");
+                else if (v == "nao" || v == "procedural" || v == "recorte" || v == "ambas") trilha.SombraModo = v;
+                else throw new Exception("sombra de trilha invalida (assada, nao, procedural, recorte ou ambas)");
                 return;
             }
             if (c.StartsWith("desfoque:"))
@@ -1989,7 +1994,7 @@ namespace Motor2D
             foreach (var tr in trilhas)
             {
                 string modo = tr.SombraModo ?? cena.SombraModo;
-                if (modo == "procedural" || modo == "recorte") temSombraMotor = true;
+                if (modo == "procedural" || modo == "recorte" || modo == "ambas") temSombraMotor = true;
             }
             for (int passada = 0; passada < 2; passada++)
             {
@@ -2026,11 +2031,18 @@ namespace Motor2D
                     string modoSombra = tr.SombraModo ?? cena.SombraModo;
                     if (soSombra)
                     {
-                        if (modoSombra != "procedural" && modoSombra != "recorte") continue;
+                        if (modoSombra != "procedural" && modoSombra != "recorte" && modoSombra != "ambas") continue;
                         int alturaTela = kInteiro > 0
                             ? (int)Math.Round(altura * 120.0 / kInteiro)
                             : (int)Math.Round(altura * (double)zoom / 1000.0);
-                        if (modoSombra == "procedural")
+                        if (modoSombra == "ambas")
+                        {
+                            // recorte primeiro (relevo), procedural depois (ancora
+                            // os pes por cima); 70% cada = sutil, sem dobrar
+                            DesenhaSombraRecorte(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade * 70 / 100, outW, outH);
+                            DesenhaSombraProcedural(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, altura, opacidade * 70 / 100, outW, outH);
+                        }
+                        else if (modoSombra == "procedural")
                             DesenhaSombraProcedural(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, altura, opacidade, outW, outH);
                         else
                             DesenhaSombraRecorte(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade, outW, outH);
@@ -4652,6 +4664,7 @@ namespace Motor2D
                 if (cena.SombraModo == "nao") sb.AppendLine("- sombra: nao");
                 else if (cena.SombraModo == "procedural") sb.AppendLine("- sombra: procedural");
                 else if (cena.SombraModo == "recorte") sb.AppendLine("- sombra: recorte");
+                else if (cena.SombraModo == "ambas") sb.AppendLine("- sombra: ambas");
                 if (cena.OrdemPe) sb.AppendLine("- ordem: pe");
                 if (cena.ChaoTipo != null) sb.AppendLine("- chao: " + cena.ChaoTipo);
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");

@@ -2214,6 +2214,39 @@ namespace Motor2D
                     + "recomendacao: padrao segue vizinho (compatibilidade bit a bit); cena de maquete com micro-movimento usa area");
             }
 
+            // --- C66: sombra ambas (procedural no chao + recorte leve, mesmo ator)
+            {
+                string pz = Path.Combine(varDir, "proj-sombra-ambas");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoC = new Bitmap(1080, 1920); fundoC.Fill(200, 200, 200, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                var pose = new Bitmap(200, 440);
+                for (int y = 0; y < 400; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 192, 0, 0, 255);
+                for (int y = 400; y < 440; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 0, 0, 0, 70);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                string cab = "# Ambas\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 144\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
+                Func<int, string, string> cenaModo = (n, modo) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: " + modo + "\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao altura 0 corte\n\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), cab + cenaModo(1, "ambas") + cenaModo(2, "recorte") + cenaModo(3, "procedural"));
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var qAmbas = Compositor.RenderCena(epC, 0, 0, 1080, 1920);
+                var qRec = Compositor.RenderCena(epC, 1, 0, 1080, 1920);
+                var qProc = Compositor.RenderCena(epC, 2, 0, 1080, 1920);
+                // recorte: faixa a direita do corpo (645,1490); procedural: elipse sob os pes abaixo da silhueta (540,1512)
+                int recAmbas = qAmbas.Px[qAmbas.Idx(645, 1490)], recSo = qRec.Px[qRec.Idx(645, 1490)], recProc = qProc.Px[qProc.Idx(645, 1490)];
+                int peAmbas = qAmbas.Px[qAmbas.Idx(540, 1512)], peRec = qRec.Px[qRec.Idx(540, 1512)], peProc = qProc.Px[qProc.Idx(540, 1512)];
+                int esqAmbas = qAmbas.Px[qAmbas.Idx(420, 1490)];
+                // ambas tem as duas, cada uma mais leve que sozinha (70%), e nao vaza pra esquerda
+                bool ok66 = epC.Erros.Count == 0
+                    && recAmbas < 200 && recAmbas > recSo && recProc == 200
+                    && peAmbas < 200 && peAmbas > peProc && peRec == 200
+                    && esqAmbas == 200;
+                Registra("66-sombra-ambas", ok66, "recorte em ambas=" + recAmbas + " (so recorte=" + recSo + ", so procedural=" + recProc + "); elipse nos pes em ambas=" + peAmbas + " (so procedural=" + peProc + ", so recorte=" + peRec + "); esquerda pura=" + esqAmbas + "; erros=" + string.Join(";", epC.Erros));
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }

@@ -68,7 +68,10 @@ Recursos de câmera e movimento:
   trilha, vencendo a cena) desenha a silhueta da pintura deslocada
   (+10,+4 px), alfa baixo, presa ao chão — não gira com a inclinação
   nem sobe com o bob. Convive com a elipse `procedural` e com a
-  assada no PNG; é a sombra que vende o papel sobre o cenário
+  assada no PNG; é a sombra que vende o papel sobre o cenário.
+  `- sombra: ambas` compõe as duas no mesmo ator, cada uma a 70%:
+  a elipse procedural ancora os pés no chão e o recorte leve dá o
+  relevo do papel atrás da silhueta, sem dobrar o escuro
 - **luz da cena**: `- tint: 255 180 90 12` aplica multiply da cor
   ambiente nos atores (força em %, uso típico 5–15), `- vinheta: 18`
   escurece as bordas como lente, e a trilha de um prop pode declarar
@@ -326,7 +329,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 65 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 66 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
