@@ -813,11 +813,11 @@ namespace Motor2D
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "ajoelhado.png"), Png.Encode(ajoelhado));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
-                    "    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:b\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:c\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:frag\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:ajoelhado\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 260, \"h\": 260 }, \"pivo\": { \"x\": 130, \"y\": 259 }, \"postura\": \"ajoelhado\" }\n  ]\n}");
+                    "    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:b\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:c\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:frag\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:ajoelhado\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 260, \"h\": 260 }, \"pivo\": { \"x\": 130, \"y\": 259 }, \"postura\": \"ajoelhado\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 File.WriteAllText(Path.Combine(pz, "episodio.md"),
                     "# Validador\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 2\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n- teste:c = personagens/teste/poses/c.png\n- teste:frag = personagens/teste/poses/frag.png\n- teste:ajoelhado = personagens/teste/poses/ajoelhado.png\n\n" +
                     "## Cena 1\n\n- exposicao: twos\n- duracao: 2q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
@@ -961,9 +961,9 @@ namespace Motor2D
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "limpa.png"), Png.Encode(figLimpa));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
-                    "    { \"nome\": \"teste:base\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 390 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:topo\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:limpa\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "    { \"nome\": \"teste:base\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 390 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:topo\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:limpa\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 100, \"y\": 10, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 380 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 File.WriteAllText(Path.Combine(pz, "episodio.md"),
                     "# Borda folha\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 2\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:base = personagens/teste/poses/base.png\n- teste:topo = personagens/teste/poses/topo.png\n- teste:limpa = personagens/teste/poses/limpa.png\n\n" +
                     "## Cena 1\n\n- exposicao: twos\n- duracao: 2q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:limpa em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
@@ -1214,15 +1214,27 @@ namespace Motor2D
                 string mdE = Path.Combine(pz, "episodio.md");
                 var rNormal = RodarExe("conferir \"" + mdE + "\"");
                 var rEstrito = RodarExe("conferir \"" + mdE + "\" --estrito");
-                File.WriteAllText(Path.Combine(pz, "aceitos.txt"), "espelhado | pose simetrica de teste, sem faixa nem relogio\n");
+                // formato novo obrigatorio: ID estavel | escopo | motivo (A3 real, sem substring)
+                string idEsp = Aceitos.IdDe("AVISO cena 1: personagem teste espelhado (regra: personagem nunca espelhado; prop pode)");
+                string idPixel = Aceitos.IdDe("AVISO recorte teste:a: pixel opaco a <=2px da borda do PNG (recorte encostado; conferir se cortou a figura)");
+                string idBorda = Aceitos.IdDe("AVISO recorte teste:a: figura encostada na borda da folha personagens/teste/folhas/teste.png (conferir se a geracao cortou a figura)");
+                File.WriteAllText(Path.Combine(pz, "aceitos.txt"), idEsp + " | conferir:teste | pose simetrica de teste, sem faixa nem relogio\n");
                 var rAceito = RodarExe("conferir \"" + mdE + "\" --estrito");
                 var rValEstrito = RodarExe("validar-poses \"" + mdE + "\" --estrito");
-                File.AppendAllText(Path.Combine(pz, "aceitos.txt"), "pixel opaco | pose sintetica encostada na borda de proposito\nborda da folha | idem, folha sintetica do tamanho da pose\n");
+                File.AppendAllText(Path.Combine(pz, "aceitos.txt"), idPixel + " | validar:teste:a | pose sintetica encostada na borda de proposito\n" + idBorda + " | validar:teste:a | idem, folha sintetica do tamanho da pose\n");
                 var rValAceito = RodarExe("validar-poses \"" + mdE + "\" --estrito");
                 bool ok41 = rNormal.Item1 == 0 && rEstrito.Item1 == 3 && rAceito.Item1 == 0
                     && rValEstrito.Item1 == 3 && rValAceito.Item1 == 0
-                    && rAceito.Item2.Contains("[ACEITO:");
-                Registra("41-estrito-aceitos", ok41, "conferir normal=" + rNormal.Item1 + ", --estrito sem justificativa=" + rEstrito.Item1 + " (3), com aceitos.txt=" + rAceito.Item1 + "; validar-poses --estrito=" + rValEstrito.Item1 + " (3), justificado=" + rValAceito.Item1);
+                    && rAceito.Item2.Contains("ACEITO:");
+                Registra("41-estrito-aceitos", ok41, "conferir normal=" + rNormal.Item1 + ", --estrito sem justificativa=" + rEstrito.Item1 + " (3), com aceitos.txt ID|escopo|motivo=" + rAceito.Item1 + "; validar-poses --estrito=" + rValEstrito.Item1 + " (3), justificado=" + rValAceito.Item1);
+                // 41b: formato antigo por substring = erro de formato no --estrito; ID orfao idem
+                File.WriteAllText(Path.Combine(pz, "aceitos.txt"), "personagem nunca espelhado | pose simetrica de teste\n");
+                var rAntigo = RodarExe("conferir \"" + mdE + "\" --estrito");
+                File.WriteAllText(Path.Combine(pz, "aceitos.txt"), idEsp + " | conferir:teste | ok\nA-00000000 | conferir:teste | id que nao existe\n");
+                var rOrfao = RodarExe("conferir \"" + mdE + "\" --estrito");
+                bool ok41b = rAntigo.Item1 == 3 && rAntigo.Item2.Contains("ACEITOS_FORMATO_INVALIDO")
+                    && rOrfao.Item1 == 3 && rOrfao.Item2.Contains("ACEITO ORFAO");
+                Registra("41b-aceitos-formato-antigo-orfao", ok41b, "substring antiga --estrito=" + rAntigo.Item1 + " formatoInvalido=" + rAntigo.Item2.Contains("ACEITOS_FORMATO_INVALIDO") + "; ID orfao --estrito=" + rOrfao.Item1 + " orfao=" + rOrfao.Item2.Contains("ACEITO ORFAO"));
             }
 
             // --- C42: hash do take inclui o build (ModuleVersionId) + JA_PRONTO continua valendo
@@ -1270,7 +1282,7 @@ namespace Motor2D
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "porta", "poses", "inteira.png"), Png.Encode(poseT));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
-                    "    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 10, \"y\": 300 }, \"postura\": \"em-pe\" },\n" +
+                    "    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 10, \"y\": 300 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
                     "    { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 10, \"y\": 300 }, \"postura\": \"em-pe\", \"pivoManual\": true }\n  ]\n}");
                 File.WriteAllText(Path.Combine(pz, "objetos", "porta", "porta.poses.json"),
                     "{\n  \"schema\": 1,\n  \"personagem\": \"porta\",\n  \"poses\": [\n    { \"nome\": \"porta:inteira\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 0, \"y\": 200 } }\n  ]\n}");
@@ -1310,8 +1322,8 @@ namespace Motor2D
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "b.png"), Png.Encode(grande));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n" +
-                    "    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"em-pe\" },\n" +
-                    "    { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 800, \"h\": 600 }, \"pivo\": { \"x\": 400, \"y\": 599 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 200 }, \"pivo\": { \"x\": 100, \"y\": 199 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n" +
+                    "    { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 800, \"h\": 600 }, \"pivo\": { \"x\": 400, \"y\": 599 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 File.WriteAllText(Path.Combine(pz, "episodio.md"),
                     CabecalhoTeste(24).Replace("- teste:a = personagens/teste/poses/a.png\n",
                         "- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png\n") +
@@ -1497,7 +1509,7 @@ namespace Motor2D
                         "- 0s..2s caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b termina teste:a\n");
                     return Carregador.Carregar(Path.Combine(pz, "episodio.md"));
                 };
-                var ep24 = carrega(24);
+                var ep24 = carrega(24); var ep26 = carrega(26); bool fps26Recusado = ep26.Erros.Exists(e => e.Contains("lista fechada"));
                 var ep30 = carrega(30);
                 int x24 = -1, x30 = -1;
                 if (ep24.Erros.Count == 0 && ep30.Erros.Count == 0)
@@ -1506,10 +1518,10 @@ namespace Motor2D
                     Avaliador.TransformEm(ep24.Cenas[0].Trilhas[0], 48, true, out x24, out y, out ex, out ey, out rot, out esp);
                     Avaliador.TransformEm(ep30.Cenas[0].Trilhas[0], 60, true, out x30, out y, out ex, out ey, out rot, out esp);
                 }
-                bool ok49 = ep24.Erros.Count == 0 && ep30.Erros.Count == 0
+                bool ok49 = fps26Recusado && ep24.Erros.Count == 0 && ep30.Erros.Count == 0
                     && ep24.Cenas[0].Duracao == 48 && ep30.Cenas[0].Duracao == 60
                     && x24 == 540 && x30 == 540;
-                Registra("49-fps-segundos", ok49, "mesmo roteiro em segundos: duracao 2s = " + ep24.Cenas[0].Duracao + "q a 24fps e " + ep30.Cenas[0].Duracao + "q a 30fps; caminhada 0s..2s termina em x=" + x24 + "/" + x30 + " nos dois (duracao em segundos igual); erros=" + string.Join(";", ep24.Erros) + string.Join(";", ep30.Erros));
+                Registra("49-fps-segundos", ok49, "fps26 fora da lista fechada recusado=" + fps26Recusado + "; mesmo roteiro em segundos: duracao 2s = " + ep24.Cenas[0].Duracao + "q a 24fps e " + ep30.Cenas[0].Duracao + "q a 30fps; caminhada 0s..2s termina em x=" + x24 + "/" + x30 + " nos dois (duracao em segundos igual); erros=" + string.Join(";", ep24.Erros) + string.Join(";", ep30.Erros));
             }
 
 
@@ -1570,7 +1582,7 @@ namespace Motor2D
                 for (int y = 400; y < 440; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 0, 0, 0, 70); // sombra assada
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string cab = "# Sombra\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 string cena1 = "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: procedural\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao altura 0 corte\n- 24q rotacao 10 altura 120\n";
                 string cena2 = "\n## Cena 2\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- groundShadow: false\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
@@ -1665,7 +1677,7 @@ namespace Motor2D
                     "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poseBase\": \"teste:pe\",\n  \"poses\": [\n" +
                     "    { \"nome\": \"teste:pe\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"corpoPx\": 200 },\n" +
                     "    { \"nome\": \"teste:agachada\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 200 }, \"pivo\": { \"x\": 50, \"y\": 199 }, \"postura\": \"ajoelhado\", \"corpoPx\": 100 },\n" +
-                    "    { \"nome\": \"teste:solta\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 200 }, \"pivo\": { \"x\": 50, \"y\": 199 }, \"postura\": \"ajoelhado\" }\n  ]\n}");
+                    "    { \"nome\": \"teste:solta\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 200 }, \"pivo\": { \"x\": 50, \"y\": 199 }, \"postura\": \"ajoelhado\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string cab = "# PoseBase\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:pe = personagens/teste/poses/pe.png\n- teste:agachada = personagens/teste/poses/agachada.png\n- teste:solta = personagens/teste/poses/solta.png\n\n";
                 Func<int, string, string> cenaP = (n, pose) =>
                     "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose " + pose + " em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
@@ -1874,7 +1886,7 @@ namespace Motor2D
                     "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n" + extra + "\n### Camadas\n\n- fundo: cenarios/" + camada + " parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n";
                 File.WriteAllText(Path.Combine(pz, "episodio.md"), cabE
                     + cenaE(1, "fundo.png", "") + "\n"
-                    + cenaE(2, "ceu.png", "- chao: aereo\n") + "\n"
+                    + cenaE(2, "ceu.png", "- chao: aereo motivo ceu de teste\n") + "\n"
                     + cenaE(3, "chao.png", ""));
                 var rNormal = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\"");
                 var rEstrito = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\" --estrito");
@@ -1883,7 +1895,7 @@ namespace Motor2D
                     && !rEstrito.Item2.Contains("cena 2: cenario terrestre") && !rEstrito.Item2.Contains("cena 3: cenario terrestre");
                 // sem a cena terrestre: aereo declarado + poly declarado passam no estrito
                 File.WriteAllText(Path.Combine(pz, "episodio-ok.md"), cabE.Replace("quadros: 144", "quadros: 96")
-                    + cenaE(1, "ceu.png", "- chao: aereo\n") + "\n" + cenaE(2, "chao.png", ""));
+                    + cenaE(1, "ceu.png", "- chao: aereo motivo ceu de teste\n") + "\n" + cenaE(2, "chao.png", ""));
                 var rOk = RodarExe("conferir \"" + Path.Combine(pz, "episodio-ok.md") + "\" --estrito");
                 bool okPassa = rOk.Item1 == 0;
                 // prancha: sem --debug quadro limpo; com --debug poly verde + cruz magenta
@@ -1922,7 +1934,7 @@ namespace Motor2D
                 for (int y = 400; y < 440; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 0, 0, 0, 70);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string cab = "# Recorte\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 string cena1 = "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: recorte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao altura 0 corte\n- 24q rotacao 10 altura 120\n";
                 string cena2 = "\n## Cena 2\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: procedural\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- sombra: recorte\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
@@ -1954,7 +1966,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(255, 255, 255, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 var lamp = new Bitmap(40, 40); lamp.Fill(255, 220, 120, 255);
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "candeia", "poses", "a.png"), Png.Encode(lamp));
                 File.WriteAllText(Path.Combine(pz, "objetos", "candeia", "candeia.poses.json"),
@@ -2032,7 +2044,7 @@ namespace Motor2D
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a-olhos.png"), Png.Encode(fechada));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" },\n    { \"nome\": \"teste:a+olhos-fechados\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } },\n    { \"nome\": \"teste:a+olhos-fechados\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string md5 = "# Piscada\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 240\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- teste:a+olhos-fechados = personagens/teste/poses/a-olhos.png\n\n"
                     + "## Cena 1\n\n- exposicao: twos\n- duracao: 240q\n- transicao: corte\n- sombra: nao\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- piscada: sim seed 42\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
                 File.WriteAllText(Path.Combine(pz, "episodio.md"), md5);
@@ -2071,7 +2083,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string cab = "# Multiplano\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 48\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 Func<string, string> cenaTxt5 = desfoque =>
                     "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: nao\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 50\n- palco: cenarios/palco.png parallax 100\n- batente: cenarios/frente.png parallax 160 plano frente" + desfoque + "\n\n### Camera\n\n- modo: pan\n- zoom: 1000\n- 0q em 0 0 corte\n- 46q em 100 0\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 700 1500 escala 100 rotacao 0 espelho nao corte\n";
@@ -2134,7 +2146,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string md5 = "# Poeira\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n"
                     + "## Cena 1\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n- sombra: nao\n- particulas: poeira 120 seed 9 area 200 400 680 900 raio 3 alfa 90\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1700 escala 100 rotacao 0 espelho nao corte\n";
                 File.WriteAllText(Path.Combine(pz, "episodio.md"), md5);
@@ -2169,7 +2181,7 @@ namespace Motor2D
                     listras.Set(x, y, (byte)((x / 4) % 2 == 0 ? 0 : 255), (byte)((x / 4) % 2 == 0 ? 0 : 255), (byte)((x / 4) % 2 == 0 ? 0 : 255), 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(listras));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 400, \"h\": 400 }, \"pivo\": { \"x\": 200, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 400, \"h\": 400 }, \"pivo\": { \"x\": 200, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 Func<string, string> mdAmostra = modo =>
                     "# Amostragem\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n"
                     + "## Cena 1\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n- sombra: nao\n- amostragem: " + modo + "\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1400 escala 40 rotacao 0 espelho nao corte\n- 64q rotacao 3.2\n";
@@ -2232,7 +2244,7 @@ namespace Motor2D
                 for (int y = 400; y < 440; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 0, 0, 0, 70);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 string cab = "# Ambas\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 144\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 Func<int, string, string> cenaModo = (n, modo) =>
                     "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: " + modo + "\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao altura 0 corte\n\n";
@@ -2268,7 +2280,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(255, 255, 255, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 var lamp = new Bitmap(40, 40); lamp.Fill(255, 220, 120, 255);
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "candeia", "poses", "a.png"), Png.Encode(lamp));
                 File.WriteAllText(Path.Combine(pz, "objetos", "candeia", "candeia.poses.json"),
@@ -2309,7 +2321,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 var moeda = new Bitmap(80, 80); moeda.Fill(0, 0, 192, 255);
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "moeda", "poses", "a.png"), Png.Encode(moeda));
                 File.WriteAllText(Path.Combine(pz, "objetos", "moeda", "moeda.poses.json"),
@@ -2362,7 +2374,7 @@ namespace Motor2D
                 for (int y = 400; y < 440; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 0, 0, 0, 70);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 440 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 var moeda = new Bitmap(120, 120); moeda.Fill(255, 200, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "moeda", "poses", "a.png"), Png.Encode(moeda));
                 File.WriteAllText(Path.Combine(pz, "objetos", "moeda", "moeda.poses.json"),
@@ -2405,7 +2417,7 @@ namespace Motor2D
                 var pose = new Bitmap(200, 400); pose.Fill(192, 0, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"cabeca\": { \"x\": 50, \"y\": 0, \"w\": 100, \"h\": 80 } }\n  ]\n}");
                 var chama = new Bitmap(40, 80); chama.Fill(0, 200, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "objetos", "chama", "poses", "a.png"), Png.Encode(chama));
                 File.WriteAllText(Path.Combine(pz, "objetos", "chama", "chama.poses.json"),
@@ -3099,6 +3111,94 @@ namespace Motor2D
                     && excessoFranja <= 8 && interior[0] == 120 && interior[2] == 115
                     && cabelo[0] == 60 && cabelo[1] == 35;
                 Registra("84-defringe-despill-magenta", ok84, "franja roxa excesso min(R,B)-G=" + excessoFranja + " (era 100); roxo interior intacto=(" + interior[0] + "," + interior[2] + "); cabelo intacto; saida=" + r.Item2.Trim());
+            }
+
+            // --- Sprint 1 v3 (86-95): camera, Y-Scale, porta, fisica
+            {
+                var cam = new CameraV3 { DistanciaCamera = 1.2, FocalMm = 50, FocoZ = 0, QuadroH = 1920 };
+                double e0 = cam.Escala(0), ePalco = cam.Escala(3);
+                Registra("86-camera-distancia", Math.Abs(e0 - cam.FocalPx / 1.2) < 0.001 && ePalco < e0,
+                    "escala Z0=" + e0.ToString("0") + " palcoZ3=" + ePalco.ToString("0") + " focalPx=" + cam.FocalPx.ToString("0"));
+                Registra("87-bokeh-integral", cam.RaioBokeh(3) >= 8 && cam.RaioBokeh(0) == 0,
+                    "raio palco=" + cam.RaioBokeh(3) + " foco=" + cam.RaioBokeh(0));
+                var img = new Bitmap(64, 64);
+                for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) img.Set(x, y, (byte)(x * 4), 100, 50, 255);
+                var borrada = CameraV3.BokehIntegral(img, 6);
+                int i1 = img.Idx(32, 32), i2 = borrada.Idx(33, 32);
+                Registra("88-bokeh-suaviza", Math.Abs(borrada.Px[i2] - borrada.Px[borrada.Idx(32, 32)]) <= Math.Abs(img.Px[img.Idx(33, 32)] - img.Px[i1]),
+                    "gradiente antes=" + Math.Abs(img.Px[img.Idx(33,32)]-img.Px[i1]) + " depois=" + Math.Abs(borrada.Px[i2]-borrada.Px[borrada.Idx(32,32)]));
+                double hLonge = Perspectiva.AlturaPx(cam, 1.65, 1100, 800, 1800);
+                double hPerto = Perspectiva.AlturaPx(cam, 1.65, 1700, 800, 1800);
+                Registra("89-yscale-monotonico", hPerto > hLonge, "longe=" + hLonge.ToString("0") + "px perto=" + hPerto.ToString("0") + "px");
+                double yv = Perspectiva.YpesVirtual("busto", 300, 1.75, 800, 1800);
+                Registra("90-busto-ypes-virtual", yv > 800 && yv <= 1800, "YpesVirtual busto=" + yv.ToString("0"));
+                var cantos = Perspectiva.CantosPorta(400, 800, 0.8);
+                Registra("91-porta-trapezio", cantos[1, 0] < 400 && cantos[1, 1] > 0 && cantos[2, 1] < 800,
+                    "borda livre x=" + cantos[1,0].ToString("0") + " recuoY=" + cantos[1,1].ToString("0"));
+                Registra("92-porta-gatilho", !Perspectiva.GatilhoPorta(0, 0, 1000, 0, 1.2, 300, false) && Perspectiva.GatilhoPorta(900, 0, 1000, 0, 1.2, 300, false),
+                    "longe nao abre, perto abre");
+                var moeda = new PropFisico { X = 0, Y = 1.0, Vx = 0.8, ParedeX = 0.55 };
+                var traj = PropFisico.Simular(moeda, 72, 24);
+                Registra("93-fisica-quique-para", moeda.Quiques >= 1 && moeda.Parado && moeda.X <= 0.55 + 0.001,
+                    "quiques=" + moeda.Quiques + " xFinal=" + moeda.X.ToString("0.00") + " parado=" + moeda.Parado);
+                var moeda2 = new PropFisico { X = 0, Y = 1.0, Vx = 0.8, ParedeX = 0.55 };
+                var traj2 = PropFisico.Simular(moeda2, 72, 24);
+                Registra("94-fisica-deterministica", PropFisico.HashTrajetoria(traj) == PropFisico.HashTrajetoria(traj2),
+                    "hash=" + PropFisico.HashTrajetoria(traj));
+                double maxY = 0; bool caiu = false;
+                foreach (var q in traj) { if (q[1] < 0.2) caiu = true; if (caiu) maxY = Math.Max(maxY, q[1]); }
+                Registra("95-fisica-perda-quique", maxY <= 1.0 * 0.45 * 0.45 + 0.08, "altura pos-quique max=" + maxY.ToString("0.00") + "m");
+            }
+
+            // --- P0 DeepSeek (96-101)
+            {
+                Registra("96-aceitos-id-estavel", Aceitos.IdDe("AVISO cena 3: cabeca coberta x") == Aceitos.IdDe("AVISO cena 9: cabeca coberta x"),
+                    "id=" + Aceitos.IdDe("AVISO cena 3: cabeca coberta x"));
+                var imgQ = new Bitmap(100, 60);
+                for (int y = 20; y < 55; y++) for (int x = 10; x < 90; x++) imgQ.Set(x, y, 10, 20, 30, 255);
+                Registra("97-quadrupede-pivo", Pivos.EstimarPivoY(imgQ, "quadrupede", 0) == 54 && Pivos.EstimarPivoY(imgQ, "deitado", 0) == 54,
+                    "pivoY quadrupede=" + Pivos.EstimarPivoY(imgQ, "quadrupede", 0));
+                string pzP0 = Path.Combine(varDir, "proj-p0");
+                var fundoP0 = new Bitmap(1080, 1920); fundoP0.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pzP0, fundoP0);
+                File.Copy(Path.Combine(pzP0, "personagens", "teste", "poses", "a.png"), Path.Combine(pzP0, "personagens", "teste", "poses", "b.png"), true);
+                File.WriteAllText(Path.Combine(pzP0, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"quadrupede\", \"peApoio\": { \"x\": 100, \"y\": 399 } },\n    { \"nome\": \"teste:b\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"deitado\" }\n  ]\n}");
+                string cabP0 = CabecalhoTeste(48).Replace("- teste:a = personagens/teste/poses/a.png", "- teste:a = personagens/teste/poses/a.png\n- teste:b = personagens/teste/poses/b.png");
+                File.WriteAllText(Path.Combine(pzP0, "episodio.md"), cabP0 +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- chao: aereo\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- noChao: false\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                var epP0 = Carregador.Carregar(Path.Combine(pzP0, "episodio.md"));
+                bool posturasOk = epP0.Erros.Count == 0;
+                Registra("98-posturas-novas", posturasOk, "quadrupede/deitado sem erro de postura; erros=" + string.Join(";", epP0.Erros));
+                // 99a/99b separados: cada escape exercitado e assertado sozinho
+                bool escapeNoChao = epP0.ErrosEstritos.Exists(e => e.Contains("noChao false sem motivo"));
+                Registra("99a-nochao-motivo", escapeNoChao, "A1: trilha noChao:false sem motivo vira erro --estrito; errosEstritos=" + string.Join(";", epP0.ErrosEstritos));
+                bool escapeAereo = epP0.ErrosEstritos.Exists(e => e.Contains("chao aereo sem justificativa"));
+                Registra("99b-aereo-justificativa", escapeAereo, "A2: cena chao:aereo sem justificativa vira erro --estrito; errosEstritos=" + string.Join(";", epP0.ErrosEstritos));
+                var avisosP0 = Validador.Analisar(epP0);
+                Registra("100-cabeca-obrigatoria", avisosP0.Exists(a => a.Contains("sem cabeca no sidecar")), "avisos=" + avisosP0.Count);
+                File.WriteAllText(Path.Combine(pzP0, "episodio2.md"), cabP0 +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses teste:a teste:b\n");
+                var epP02 = Carregador.Carregar(Path.Combine(pzP0, "episodio2.md"));
+                Registra("101-peapoio-parcial", epP02.Erros.Exists(e => e.Contains("peApoio parcial")), "erros=" + string.Join(";", epP02.Erros));
+            }
+
+            {
+                // P-98 estendido: sub-passo inteiro 1200Hz, mesmo pixel em t=2s
+                // em 24/25/30/50/60/120 fps (todos dividem 1200)
+                int[] fpsLista = { 24, 25, 30, 50, 60, 120 };
+                long refX = long.MinValue, refY = long.MinValue; bool igual = true; string detalhe = "";
+                foreach (int fps in fpsLista)
+                {
+                    var m = new PropFisico { X = 0, Y = 1.0, Vx = 0.85, ParedeX = 10 };
+                    var t = PropFisico.Simular(m, fps * 2, fps);
+                    long px = (long)Math.Round(t[t.Count - 1][0] * 1000000.0);
+                    long py = (long)Math.Round(t[t.Count - 1][1] * 1000000.0);
+                    if (refX == long.MinValue) { refX = px; refY = py; }
+                    if (px != refX || py != refY) igual = false;
+                    detalhe += fps + "fps=(" + px + "," + py + ") ";
+                }
+                Registra("102-fisica-1200hz-p98", igual, "t=2s milesimos de px " + detalhe);
             }
 
             Fim(provaDir);

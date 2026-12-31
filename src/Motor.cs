@@ -322,7 +322,7 @@ namespace Motor2D
         public string Easing;          // null = ausente
         public bool Rolando;           // giro gerado pela macro rolar: sem teto de +-360
     }
-    sealed class ChaveCamera { public int Quadro; public int X, Y; public bool TemZoom; public int Zoom; public string Easing; }
+    // ChaveCamera extraida p/ Camera.cs (Etapa 0 v3)
     sealed class Camada
     {
         public string Nome; public string Caminho; public int Parallax; public bool Espelho;
@@ -386,7 +386,7 @@ namespace Motor2D
         public string PresoNome, PresoAncora; public int PresoAtraso; // preso: nome.mao [atraso N]
         public bool Piscada; public int PiscadaSeed; // variante +olhos-fechados por seed
         public bool TemHalo; public int HaloR, HaloG, HaloB, HaloRaio, HaloAlfa, HaloSeed;
-        public bool SemChao; // "noChao: false" - fora do chao: isento do walkablePoly e da sombra de chao do motor
+        public bool SemChao; public string SemChaoMotivo; // "noChao: false" - fora do chao: isento do walkablePoly e da sombra de chao do motor
         public bool Luminoso; // "luminoso: sim" - VFX de luz: aditivo depois do tint-cena (como o halo), sem sombra nem tint
         // --- travas 2.13.0 (tudo opt-in; erro so em cena travas: estritas)
         public string SuporteTipo;   // "chao" | "movel" | "ator" (suporte: ...)
@@ -424,7 +424,7 @@ namespace Motor2D
         public bool Sombra = true; // legado: false = sombra desligada
         public string SombraModo = "assada"; // assada (padrao) | nao (groundShadow:false) | procedural (elipse do motor presa ao chao)
         public bool OrdemPe; // "ordem: pe" desenha trilhas ordenadas pelo pe (footY), estavel
-        public string ChaoTipo; // "chao: terrestre|aereo" - aereo isenta do walkablePoly no --estrito
+        public string ChaoTipo; public string ChaoMotivo; // "chao: terrestre|aereo" - aereo isenta do walkablePoly no --estrito
         public CenarioInfo Chao; // sidecar da camada base, se existir
         public int Duracao;
         public string TransicaoTipo = "corte"; public int TransicaoQuadros;
@@ -474,7 +474,7 @@ namespace Motor2D
         // moonwalk; postura agrupa irmaos no validador e na escala x profundidade.
         // Ausente = sem aviso daquela trava (nunca erro).
         public string Olhar;   // esquerda | direita | frente
-        public string Postura; // em-pe | sentado | ajoelhado | busto | objeto
+        public string Postura; // em-pe | sentado | ajoelhado | busto | objeto | quadrupede | deitado
         public string Folha;   // caminho relativo ao projeto, pra cor de fundo e borda da folha
         public int RetX, RetY, RetW, RetH;
         // extrator versionado (Etapa 4/A2): pad declarado e hash do PNG.
@@ -973,6 +973,8 @@ namespace Motor2D
             else if (c.StartsWith("chao:"))
             {
                 string v = c.Substring(5).Trim();
+                int mi = v.IndexOf(" motivo ");
+                if (mi >= 0) { cena.ChaoMotivo = v.Substring(mi + 8).Trim(); v = v.Substring(0, mi).Trim(); }
                 if (v == "terrestre" || v == "aereo") cena.ChaoTipo = v;
                 else throw new Exception("chao invalido (terrestre ou aereo)");
             }
@@ -1209,6 +1211,8 @@ namespace Motor2D
                 // (procedural/recorte/ambas). A sombra assada do PNG continua
                 // valendo; pra apagar o veu assado declare tambem sombra: nao.
                 string v = c.Substring(7).Trim();
+                int mi2 = v.IndexOf(" motivo ");
+                if (mi2 >= 0) { trilha.SemChaoMotivo = v.Substring(mi2 + 8).Trim(); v = v.Substring(0, mi2).Trim(); }
                 if (v == "false") trilha.SemChao = true;
                 else if (v == "true") trilha.SemChao = false;
                 else throw new Exception("noChao invalido (false = fora do chao, true = no chao, o padrao)");
@@ -1481,7 +1485,7 @@ namespace Motor2D
         }
         static void Conferencia(Episodio ep)
         {
-            if (ep.Fps <= 0) ep.Erros.Add("fps invalido");
+            if (Array.IndexOf(new int[]{24,25,30,40,48,50,60,100,120}, ep.Fps) < 0) ep.Erros.Add("fps fora da lista fechada {24,25,30,40,48,50,60,100,120}: " + ep.Fps);
             if (ep.Cenas.Count == 0) { ep.Erros.Add("episodio sem cenas"); return; }
             // total de quadros
             int soma = 0;
@@ -1562,8 +1566,8 @@ namespace Motor2D
                             if (ent.TryGetProperty("postura", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
                                 info.Postura = campo.GetString();
-                                if (info.Postura != "em-pe" && info.Postura != "sentado" && info.Postura != "ajoelhado" && info.Postura != "busto" && info.Postura != "objeto")
-                                    ep.Erros.Add("postura invalida no sidecar (" + nome + "): " + info.Postura + " (use em-pe, sentado, ajoelhado, busto ou objeto)");
+                                if (info.Postura != "em-pe" && info.Postura != "sentado" && info.Postura != "ajoelhado" && info.Postura != "busto" && info.Postura != "objeto" && info.Postura != "quadrupede" && info.Postura != "deitado")
+                                    ep.Erros.Add("postura invalida no sidecar (" + nome + "): " + info.Postura + " (use em-pe, sentado, ajoelhado, busto, objeto, quadrupede ou deitado)");
                             }
                             if (ent.TryGetProperty("pad", out campo) && campo.ValueKind == JsonValueKind.Number)
                                 info.Pad = campo.GetInt32();
@@ -1845,6 +1849,11 @@ namespace Motor2D
                     ep.ErrosEstritos.Add(msg);
                 }
             }
+            if (cena.ChaoTipo == "aereo" && string.IsNullOrEmpty(cena.ChaoMotivo))
+            { string m = "cena " + cena.Numero + ": chao aereo sem justificativa (declare chao: aereo motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
+            foreach (var tr in cena.Trilhas)
+                if (tr.SemChao && string.IsNullOrEmpty(tr.SemChaoMotivo))
+                { string m = "cena " + cena.Numero + ": trilha " + tr.Personagem + " noChao false sem motivo (declare noChao: false motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
             foreach (var tr in cena.Trilhas)
                 if (tr.OlhaPara != null)
                 {
@@ -3793,6 +3802,9 @@ namespace Motor2D
                         PoseInfo pi;
                         if (!ep.Poses.TryGetValue(pose, out pi) || pi.PeApoioX < 0) todasComPe = false;
                     }
+                    bool algumaComPe = false;
+                    foreach (string pose in m.Poses) { PoseInfo pi2; if (ep.Poses.TryGetValue(pose, out pi2) && pi2.PeApoioX >= 0) algumaComPe = true; }
+                    if (algumaComPe && !todasComPe) ep.Erros.Add(ctx + " peApoio parcial na macro caminhar (todas as poses ou nenhuma)");
                     m.Plantado = todasComPe;
                 }
                 // trilha base pra avaliacao: marcos manuais + sementes de avaliacao
@@ -5145,40 +5157,81 @@ namespace Motor2D
     // - buracos de alfa cercados >1500px (anjos mutilados: 2457..9125 medidos;
     //   a pose boa mais furada tinha 1132)
     // aceitos.txt na raiz do projeto: excecoes justificadas de aviso, uma por linha,
-    // formato "trecho do aviso | motivo". Sem --estrito nada muda; com --estrito,
-    // aviso sem linha correspondente (com motivo) sai com codigo 3.
+    // formato OBRIGATORIO "A-xxxxxxxx | escopo | motivo" (ID estavel do aviso,
+    // escopo = * ou trecho do alvo: cena/trilha/pose, opcionalmente prefixado
+    // pelo comando "conferir:"/"validar:"; motivo livre). Formato antigo por
+    // substring ("trecho do aviso | motivo") e ERRO DE FORMATO no --estrito
+    // (criterio 41b): substring curta silenciava avisos diferentes em silencio.
+    // ID sem aviso correspondente no comando = orfao e barra no --estrito.
     static class Aceitos
     {
-        public static List<Tuple<string, string>> Carregar(string diretorioProjeto)
+        public static string IdDe(string aviso)
         {
-            var lista = new List<Tuple<string, string>>();
+            string norm = System.Text.RegularExpressions.Regex.Replace(aviso.ToLowerInvariant(), "[0-9]+", "#");
+            long h = 1469598103934665603L;
+            foreach (char ch in norm) h = (h ^ ch) * 1099511628211L;
+            return "A-" + (h & 0xffffffffL).ToString("x8");
+        }
+        // devolve entradas validas (id, escopo, motivo) e linhas em formato invalido
+        public static List<Tuple<string, string, string>> Carregar(string diretorioProjeto, List<string> invalidas)
+        {
+            var lista = new List<Tuple<string, string, string>>();
             string path = Path.Combine(diretorioProjeto, "aceitos.txt");
             if (!File.Exists(path)) return lista;
             foreach (string linha in File.ReadAllLines(path))
             {
                 string t = linha.Trim();
                 if (t.Length == 0 || t.StartsWith("#")) continue;
-                int barra = t.IndexOf('|');
-                if (barra < 0) continue; // sem motivo nao justifica
-                string trecho = t.Substring(0, barra).Trim();
-                string motivo = t.Substring(barra + 1).Trim();
-                if (trecho.Length > 0 && motivo.Length > 0) lista.Add(Tuple.Create(trecho, motivo));
+                string[] partes = t.Split('|');
+                string id = partes.Length == 3 ? partes[0].Trim() : "";
+                string escopo = partes.Length == 3 ? partes[1].Trim() : "";
+                string motivo = partes.Length == 3 ? partes[2].Trim() : "";
+                bool idOk = System.Text.RegularExpressions.Regex.IsMatch(id, "^A-[0-9a-f]{8}$");
+                if (partes.Length != 3 || !idOk || escopo.Length == 0 || motivo.Length == 0)
+                { invalidas.Add(t); continue; }
+                lista.Add(Tuple.Create(id, escopo, motivo));
             }
             return lista;
         }
-        // imprime os avisos (anotados no modo estrito) e devolve quantos ficaram sem justificativa
-        public static int Imprimir(string diretorioProjeto, List<string> avisos, bool estrito)
+        // imprime os avisos (anotados no modo estrito) e devolve quantos ficaram
+        // sem justificativa (inclui formato invalido e ID orfao do comando)
+        public static int Imprimir(string diretorioProjeto, List<string> avisos, bool estrito, string comando = "conferir")
         {
             if (!estrito) { foreach (string a in avisos) Console.WriteLine(a); return avisos.Count; }
-            var aceitos = Carregar(diretorioProjeto);
-            int sem = 0;
+            var invalidas = new List<string>();
+            var aceitos = Carregar(diretorioProjeto, invalidas);
+            int sem = 0; var usados = new HashSet<int>();
+            foreach (string inv in invalidas)
+            {
+                Console.WriteLine("ACEITOS_FORMATO_INVALIDO: \"" + inv + "\" (esperado: A-xxxxxxxx | escopo | motivo; formato antigo por substring nao vale)");
+                sem++;
+            }
             foreach (string a in avisos)
             {
-                string motivo = null;
-                foreach (var ac in aceitos)
-                    if (a.IndexOf(ac.Item1, StringComparison.OrdinalIgnoreCase) >= 0) { motivo = ac.Item2; break; }
-                if (motivo != null) Console.WriteLine(a + " [ACEITO: " + motivo + "]");
-                else { Console.WriteLine(a + " [SEM JUSTIFICATIVA]"); sem++; }
+                string motivo = null; string id = IdDe(a);
+                for (int i = 0; i < aceitos.Count; i++)
+                {
+                    var ac = aceitos[i];
+                    string escopo = ac.Item2;
+                    int dois = escopo.IndexOf(':');
+                    if (dois > 0 && (escopo.StartsWith("conferir:") || escopo.StartsWith("validar:")))
+                    {
+                        if (!escopo.StartsWith(comando + ":")) continue; // entrada do outro comando
+                        escopo = escopo.Substring(dois + 1);
+                    }
+                    bool casa = ac.Item1 == id && (escopo == "*" || a.IndexOf(escopo, StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (casa) { motivo = ac.Item3; usados.Add(i); break; }
+                }
+                if (motivo != null) Console.WriteLine(a + " [" + id + " ACEITO: " + motivo + "]");
+                else { Console.WriteLine(a + " [" + id + " SEM JUSTIFICATIVA]"); sem++; }
+            }
+            for (int i = 0; i < aceitos.Count; i++)
+            {
+                var ac = aceitos[i];
+                if (ac.Item2.StartsWith("conferir:") || ac.Item2.StartsWith("validar:"))
+                    if (!ac.Item2.StartsWith(comando + ":")) continue; // orfao so dentro do proprio comando
+                if (!usados.Contains(i))
+                { Console.WriteLine("ACEITO ORFAO: " + ac.Item1 + " | " + ac.Item2 + " | " + ac.Item3); sem++; }
             }
             return sem;
         }
@@ -5189,6 +5242,9 @@ namespace Motor2D
         public static List<string> Analisar(Episodio ep)
         {
             var avisos = new List<string>();
+            foreach (var kv in ep.Poses)
+                if (kv.Value.Postura != null && kv.Value.Postura != "objeto" && kv.Value.CabecaX < 0)
+                    avisos.Add("AVISO recorte " + kv.Key + ": sem cabeca no sidecar (obrigatoria no --estrito; heuristica topo da caixa nao vale)");
             // dedupe: poses-irmas com PNG identico (anjo/anjo2...) avisam uma vez
             var porHash = new Dictionary<string, List<string>>();
             var infos = new Dictionary<string, PoseInfo>();
@@ -5303,12 +5359,12 @@ namespace Motor2D
             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
             if (ep.Erros.Count > 0) { Console.WriteLine("VALIDACAO_FALHOU (projeto nao carrega)"); return 2; }
             var avisos = Analisar(ep);
-            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, avisos, estrito);
+            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, avisos, estrito, "validar");
             int semPostura = 0;
             foreach (var kv in ep.Poses) if (kv.Value.Postura == null) semPostura++;
             if (estrito && semJustificativa > 0)
             {
-                Console.WriteLine("VALIDACAO_ESTRITA_FALHOU poses=" + ep.Poses.Count + " avisos=" + avisos.Count + " semJustificativa=" + semJustificativa + " (registre em aceitos.txt: trecho do aviso | motivo)");
+                Console.WriteLine("VALIDACAO_ESTRITA_FALHOU poses=" + ep.Poses.Count + " avisos=" + avisos.Count + " semJustificativa=" + semJustificativa + " (registre em aceitos.txt: A-xxxxxxxx | escopo | motivo)");
                 return 3;
             }
             Console.WriteLine("VALIDACAO_OK poses=" + ep.Poses.Count + " avisos=" + avisos.Count + " semPostura=" + semPostura + " (pose sem postura nao entra na linha reta nem no grupo de irmas por postura)");
@@ -5673,7 +5729,7 @@ namespace Motor2D
         // Sentado/ajoelhado/busto mantem o Y (a base nao e o pe).
         public static int EstimarPivoY(Bitmap img, string postura, int yAtual)
         {
-            if (postura != "em-pe") return yAtual;
+            if (postura == "busto" || postura == null) return yAtual; // quadrupede/deitado/sentado/ajoelhado: base do alfa
             int minX, minY, maxX, maxY, opacos;
             Recorte.CaixaOpaca(img, out minX, out minY, out maxX, out maxY, out opacos);
             return opacos == 0 ? yAtual : maxY;

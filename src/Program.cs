@@ -154,7 +154,7 @@ namespace Motor2D
                             bool estrito = false;
                             for (int i = 2; i < args.Length; i++) if (args[i] == "--estrito") estrito = true;
                             var ep = Carregador.Carregar(ResolverMd(args[1]));
-                            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, ep.Avisos, estrito);
+                            int semJustificativa = Aceitos.Imprimir(ep.Diretorio, ep.Avisos, estrito, "conferir");
                             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
                             if (ep.Erros.Count > 0) { Console.WriteLine("CONFERENCIA_FALHOU"); return 2; }
                             if (estrito && ep.ErrosEstritos.Count > 0)
@@ -165,7 +165,7 @@ namespace Motor2D
                             }
                             if (estrito && semJustificativa > 0)
                             {
-                                Console.WriteLine("CONFERENCIA_ESTRITA_FALHOU avisosSemJustificativa=" + semJustificativa + " (registre em aceitos.txt: trecho do aviso | motivo)");
+                                Console.WriteLine("CONFERENCIA_ESTRITA_FALHOU avisosSemJustificativa=" + semJustificativa + " (registre em aceitos.txt: A-xxxxxxxx | escopo | motivo)");
                                 return 3;
                             }
                             Console.WriteLine("CONFERENCIA_OK");
@@ -279,6 +279,7 @@ namespace Motor2D
                             return PranchaQa.Executar(md, saida, largura, altura, debug);
                         }
                     case "testar": return Testes.Executar(args[1]);
+                    case "fixture-s1": return FixtureS1.Executar(args[1], args[2]);
                     default: Console.WriteLine("modo desconhecido: " + args[0]); return 1;
                 }
             }

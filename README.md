@@ -381,7 +381,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 73 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 85 critérios na 2.14.0 (snapshot 73 em 30/12; relatório em prova/relatorio-prova.md, checkpoint 1d7d1f5),
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
@@ -424,3 +424,21 @@ Requer o .NET 10. O editor é `Motor2DEditor.exe` (Windows, WPF).
 ## Licença
 
 MIT — veja `LICENSE`.
+
+
+## Notas v3 (31/12/2026)
+- `gaze` é o olhar da pintura no sidecar; `olhar` é alias legado da mesma direção (precedência: trilha `olha:` > sidecar). Nome canônico: `gaze`.
+- Determinismo bit-a-bit vale no take lossless (H.264 RGB CRF 0); entrega CRF 18 é lossy, tolerância de cor ±2/canal vs PNG.
+- Escapes exigem justificativa: `noChao: false motivo <texto>`, `chao: aereo motivo <texto>`; aceitos.txt por ID estável `A-xxxxxxxx | escopo | motivo` obrigatório; formato antigo por substring é erro de formato no --estrito (critério 41b), ID órfão barra no --estrito.
+- Etapa 0 v3 = extração mecânica (ChaveCamera→Camera.cs), hash canônico bit-idêntico ao 2.14.0; Perspectiva/Fisica/CameraV3 = feature opt-in nova, caminho legado intacto.
+- Física PropFisico: sub-passo fixo 1200 Hz, loop inteiro/ponto fixo (posição em milésimos de px escalada x1200 em int64, velocidade em milésimos de px/s, tempo em ticks); critério 102 prova mesmo pixel em t=2s a 24/25/30/50/120 fps. Fora da física, trechos em double (câmera/perspectiva) são determinísticos na mesma arquitetura IEEE 754; cross-platform float NÃO é garantido.
+- Porta fixture S1: interior clipado estrito na caixa do vão/batente, sem vazar pra fora.
+
+## Sprint 1 v3 — contrato fechado (31/12/2026)
+- Bateria: log único `prova/bateria-fechamento-s1.log`, 104 executados / 104 passaram / 0 falharam na VM (85 legados 0–84 + 41b + 86–102, 99 dividido 99a/99b). Bateria no PC pendente (Sprint 2); determinismo float verificado só na VM, mesma arquitetura IEEE 754.
+- Changelog critérios: 73 nunca foi usado (numeração pulou 72→74); 85 nunca foi usado (legado termina em 84, novos começam em 86).
+- fps lista fechada: conferir recusa fps fora de {24, 25, 30, 40, 48, 50, 60, 100, 120} (todos dividem o sub-passo físico de 1200 Hz); critério 49 prova fps 26 recusado.
+- aceitos.txt: formato obrigatório `A-xxxxxxxx | escopo | motivo`; substring legada sob --estrito = ACEITOS_FORMATO_INVALIDO (41b), ID órfão barra.
+- Pilha de composição: fundo/parallax → sombra assada/procedural/recorte → atores/props (ordem do roteiro ou ordem: pe) → tint de cena → sub-peças → halo/partículas/luminoso aditivos → vinheta → desfoque de camada.
+- Parallax legado × Z: parallax NÃO é convertido automaticamente; caminho legado intacto (offset = parallax/100 do pan). Equivalência de leitura/migração: parallax 0 = fundo distante (Z grande), 50 = fundo (Z>0), 100 = plano do ator (Z=0), 160–200 = frente (Z<0). Cena v3 declara Z/DistanciaCamera explicitamente; sem declaração, vale parallax legado.
+- Câmera 2.5D/Y-Scale/porta/física: critérios 86–95 e 102; double fora da física determinístico só na mesma arquitetura IEEE 754, cross-platform float não garantido.
