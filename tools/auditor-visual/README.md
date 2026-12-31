@@ -152,3 +152,12 @@ medidas/cascata. Commit no GitHub segue aguardando ok final do Fernando.
 `auditor.py` v4 + prompt v3: grave bloqueia, media é aviso declarado que
 sela com `aprovado: true` (campo `avisos` no selo, `bloqueantes: 0`).
 Autoteste cobre aviso selando e grave recusando.
+
+## Portão 1 medido (2026-12-31, v5)
+`auditor.py auditar-folha sprite.png [...]` barra antes do olho humano,
+custo 0: (1) **sombra de chão residual presa nos pés** — placa
+bege/branca dessaturada na faixa inferior tocando borda lateral ou
+larga demais (caso anjos G17); (2) **fragmento vazado de slot vizinho**
+— componente alfa separado do corpo principal no corte da grade (caso
+triângulo de camiseta no insert G16). Achado grave => exit 2,
+`PORTAO1_RECUSADO`. Autoteste cobre limpo/placa/fragmento.

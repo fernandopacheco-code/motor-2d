@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "personagem": "ovelha2",
+  "poses": [
+    {
+      "nome": "ovelha2:parada",
+      "retangulo": {
+        "x": 0,
+        "y": 0,
+        "w": 560,
+        "h": 440
+      },
+      "pad": 0,
+      "pivo": {
+        "x": 280,
+        "y": 419
+      },
+      "postura": "quadrupede",
+      "gaze": "direita",
+      "facing": "direita",
+      "canFlip": false,
+      "cabeca": {
+        "x": 420,
+        "y": 96,
+        "w": 116,
+        "h": 140
+      },
+      "hashPng": "0b1b24c7ca30cb4f921938e4ebaf0347f35dd519dbfe53511739c858696b4f5e"
+    }
+  ]
+}

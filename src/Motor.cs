@@ -88,13 +88,29 @@ using System.Threading.Tasks;
 // suave + descontaminacao de cor, padrao ligado no extrair-folha) e
 // alinhar-ciclo (pivos pelo centro de apoio dos pes). O auditor-visual
 // ganha selar/verificar-entrega com bloqueio por hash (tools/).
+// Feedback externo 31/12 (opt-in, roteiro antigo nao muda): pose 100% opaca
+// (sem nenhum pixel transparente: quadrado/magenta no render) vira AVISO no
+// conferir - no --estrito barra sem justificativa em aceitos.txt, como todo
+// aviso; pose opaca de proposito declara "opacaIntencional": true no sidecar.
+// Audio/legenda no tempo do roteiro, so quando declarado (sem declarar, MP4
+// mudo e sem legenda como antes; "ref:" da Fala segue so boca, nao mixa):
+//   ## Audio                     (tempo absoluto do episodio)
+//   - narracao: audio/narracao.wav em 0q volume 100
+//   - sfx: audio/moeda.wav em 240q volume 80
+//   - musica: audio/tema.wav em 0q volume 40
+//   - legenda: 0q..72q Texto da legenda (\n vira quebra de linha)
+//   ## Cena N                    (mesmas linhas, tempo local da cena)
+// volume 0..200 (padrao 100); tempo em q ou s exato (2s, 0.5s). O render
+// mixa com ffmpeg (adelay+volume+amix, AAC) e escreve legenda.ass ao lado do
+// cena.mp4 + stream de legenda mov_text embutido (selecionavel, sem queimar
+// pixel). Erros de parser/conferir levam "linha N:" onde a linha e rastreavel.
 
 namespace Motor2D
 {
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.14.0"; // travas estritas + defringe despill magenta/fibras (31/12 v5)
+        public const string Versao = "2.15.0"; // feedback 31/12: pose opaca, audio/legenda opt-in, linha nos erros
     }
 
     // ============================== BITMAP ==============================
@@ -310,6 +326,7 @@ namespace Motor2D
     // ============================== MODELO DO EPISODIO ==============================
     sealed class ChaveTrilha
     {
+        public int Linha; // linha do roteiro (0 = gerada por macro/locacao)
         public int Quadro;
         public string Pose;            // null = canal ausente
         public bool TemPos; public int X, Y;
@@ -325,6 +342,7 @@ namespace Motor2D
     // ChaveCamera extraida p/ Camera.cs (Etapa 0 v3)
     sealed class Camada
     {
+        public int Linha;
         public string Nome; public string Caminho; public int Parallax; public bool Espelho;
         public int Desfoque; // raio px do desfoque de lente (0 = nitido)
         public string Plano; // "frente" desenha depois dos personagens; "fundo" antes; null = pelo nome (frente/primeiro_plano = frente)
@@ -338,6 +356,7 @@ namespace Motor2D
     // veem marcos primitivos. Compoe por cima dos keyframes base da trilha.
     sealed class MacroTrilha
     {
+        public int Linha;
         public string Tipo; // "caminhar", "respirar" ou "troca"
         public int Inicio, Fim;
         // caminhar
@@ -370,6 +389,7 @@ namespace Motor2D
     // sombra propria. Micro-oscilacao de rotacao por seed (centigraus).
     sealed class SubPeca
     {
+        public int Linha;
         public string Nome;
         public List<ChaveTrilha> Chaves = new List<ChaveTrilha>();
         public int OscilaCentigraus;    // amplitude +- (35 = 0,35 grau); 0 = sem oscila
@@ -378,6 +398,7 @@ namespace Motor2D
     }
     sealed class Trilha
     {
+        public int Linha;
         public string Personagem; public string Ancora;
         public string OlhaPara; // "olha: nome" - trava de eyeline contra o gaze da pose
         // acabamento (Bloco 5), tudo opt-in
@@ -409,13 +430,19 @@ namespace Motor2D
         // de minMovimento/efeito-sem-alvo leem daqui depois do conferir)
         public List<string> MacrosExpandidos = new List<string>();
     }
-    sealed class MarcaBoca { public int Quadro; public bool Aberta; }
-    sealed class Fala { public string Personagem; public string Ref; public int Inicio; public int Quadros; public List<MarcaBoca> Marcas = new List<MarcaBoca>(); }
+    sealed class MarcaBoca { public int Linha; public int Quadro; public bool Aberta; }
+    sealed class Fala { public int Linha; public string Personagem; public string Ref; public int Inicio; public int Quadros; public List<MarcaBoca> Marcas = new List<MarcaBoca>(); }
+    // Audio/legenda opt-in (31/12): Cena null = tempo absoluto (## Audio);
+    // Cena != null = tempo local da cena. Inicio/Fim em quadros.
+    sealed class CueAudio { public int Linha; public string Tipo; public string Arquivo; public int Inicio; public int Volume = 100; public Cena Cena; }
+    sealed class Legenda { public int Linha; public int Inicio; public int Fim; public string Texto; public Cena Cena; }
     sealed class Cena
     {
+        public int Linha; public int LinhaDuracao; public int LinhaTransicao; public int LinhaZoom;
+        public List<int> CamChavesLinhas = new List<int>(); // paralelo a CamChaves
         public int Numero;
         public string Exposicao = "twos";
-        public string Amostragem = "vizinho"; // vizinho (padrao) | suave (bilinear) | area (media da pegada)
+        public string Amostragem = "vizinho"; // vizinho (padrao) | suave (bilinear) | area (media da pegada) | area-borda (area + repete o pixel da borda das camadas)
         public int TintR, TintG, TintB, TintForca; // tint multiply nos atores (forca %; 0 = sem tint)
         public int TintCenaR, TintCenaG, TintCenaB, TintCenaForca; // tint-cena: cenario (fundo/palco/frente) + atores juntos; halo e particulas entram depois (luz da candeia nao tingida)
         public int Vinheta; // % de escurecimento optico nas bordas (0 = sem)
@@ -448,6 +475,7 @@ namespace Motor2D
     // que usar a locacao; a camera da cena muda a lente, nao o objeto.
     sealed class ItemLocacao
     {
+        public int Linha;
         public string Nome;          // == dono da pose (identidade do acervo)
         public string Pose;          // ex. candeia:base
         public int X, Y;             // pivo no mundo da locacao
@@ -465,6 +493,7 @@ namespace Motor2D
     }
     sealed class Locacao
     {
+        public int Linha;
         public string Nome;
         public List<ItemLocacao> Itens = new List<ItemLocacao>();
         public Dictionary<string, int[]> Moveis = new Dictionary<string, int[]>(); // id -> {topoX, topoY} mundo
@@ -503,6 +532,7 @@ namespace Motor2D
         // sem suporte ator:... nem sangriaBorda reprova em travas estritas.
         // "perfilSombra": rasteiro|em_pe|apoiado|sem_sombra (trilha vence).
         public bool RequerOperador;
+        public bool OpacaIntencional; // "opacaIntencional": true - pose sem transparencia de proposito (insert/fundo), isenta do aviso de pose opaca
         public string PerfilSombra;
         public string GazeEfetivo { get { return Gaze ?? Olhar; } }
     }
@@ -538,10 +568,19 @@ namespace Motor2D
         public List<string> ErrosEstritos = new List<string>(); // aviso fora do estrito, erro no --estrito (sem aceitos.txt)
         public List<string> BeatsObrigatorios = new List<string>(); public List<string> BeatsOpcionais = new List<string>();
         public Dictionary<string, Locacao> Locacoes = new Dictionary<string, Locacao>();
+        public List<CueAudio> CuesAudio = new List<CueAudio>();
+        public List<Legenda> Legendas = new List<Legenda>();
+        // rastreio de linha do roteiro pros erros (parser/conferir)
+        public int LinhaAtual;
+        public Dictionary<string, int> LinhaAcervo = new Dictionary<string, int>();
+        public Dictionary<string, int> LinhaCadastro = new Dictionary<string, int>(); // elenco/objetos
+        public Dictionary<string, int> LinhaMotor = new Dictionary<string, int>(); // fps/quadro/quadros
     }
 
     static class Texto
     {
+        // prefixo "linha N: " pros erros rastreaveis (0 = sem linha conhecida)
+        public static string L(int linha) { return linha > 0 ? "linha " + linha + ": " : ""; }
         public static bool IdValido(string s)
         {
             if (string.IsNullOrEmpty(s) || s.Length > 64) return false;
@@ -711,6 +750,12 @@ namespace Motor2D
     // ============================== PARSER + CONFERENCIA ==============================
     static class Carregador
     {
+        public static bool EhFolhaBruta(string caminho)
+        {
+            string c=(caminho??"").Replace('\\','/').ToLowerInvariant();
+            string nome=c.Substring(c.LastIndexOf('/')+1);
+            return c.Contains("/folhas/") || nome.StartsWith("folha-") || nome.StartsWith("folha_") || nome.Contains("folha-contato") || nome.Contains("sprite-sheet") || nome.Contains("spritesheet");
+        }
         public static Episodio Carregar(string caminhoMd)
         {
             var ep = new Episodio();
@@ -722,53 +767,56 @@ namespace Motor2D
             for (int li = 0; li < linhas.Length; li++)
             {
                 string raw = linhas[li];
+                ep.LinhaAtual = li + 1;
                 string t = raw.Trim();
                 if (t.Length == 0 || t.StartsWith(">")) continue;
                 if (t.StartsWith("### "))
                 {
                     sub = t.Substring(4).Trim();
                     trilha = null; fala = null;
-                    if (cena == null) { ep.Erros.Add("subsecao fora de cena: " + t); continue; }
-                    if (sub.StartsWith("Trilha ")) { trilha = new Trilha { Personagem = sub.Substring(7).Trim() }; cena.Trilhas.Add(trilha); }
-                    else if (sub.StartsWith("Fala ")) { fala = new Fala { Personagem = sub.Substring(5).Trim() }; cena.Falas.Add(fala); }
+                    if (cena == null) { ep.Erros.Add(Texto.L(li + 1) + "subsecao fora de cena: " + t); continue; }
+                    if (sub.StartsWith("Trilha ")) { trilha = new Trilha { Linha = li + 1, Personagem = sub.Substring(7).Trim() }; cena.Trilhas.Add(trilha); }
+                    else if (sub.StartsWith("Fala ")) { fala = new Fala { Linha = li + 1, Personagem = sub.Substring(5).Trim() }; cena.Falas.Add(fala); }
                     else if (sub == "Camadas" || sub == "Camera") { }
-                    else ep.Erros.Add("subsecao desconhecida: " + t);
+                    else ep.Erros.Add(Texto.L(li + 1) + "subsecao desconhecida: " + t);
                     continue;
                 }
                 if (t.StartsWith("## "))
                 {
                     string nome = t.Substring(3).Trim();
                     sub = null; trilha = null; fala = null; cena = null; locacao = null;
-                    if (nome == "Motor" || nome == "Elenco" || nome == "Objetos" || nome == "Acervo") secao = nome;
+                    if (nome == "Motor" || nome == "Elenco" || nome == "Objetos" || nome == "Acervo" || nome == "Audio") secao = nome;
                     else if (nome.StartsWith("Locacao "))
                     {
                         secao = "Locacao";
                         string nomeLoc = nome.Substring(8).Trim();
-                        if (!Texto.IdValido(nomeLoc)) ep.Erros.Add("nome de locacao invalido: " + nomeLoc);
-                        if (ep.Locacoes.ContainsKey(nomeLoc)) { ep.Erros.Add("locacao repetida: " + nomeLoc); locacao = ep.Locacoes[nomeLoc]; }
-                        else { locacao = new Locacao { Nome = nomeLoc }; ep.Locacoes[nomeLoc] = locacao; }
+                        if (!Texto.IdValido(nomeLoc)) ep.Erros.Add(Texto.L(li + 1) + "nome de locacao invalido: " + nomeLoc);
+                        if (ep.Locacoes.ContainsKey(nomeLoc)) { ep.Erros.Add(Texto.L(li + 1) + "locacao repetida: " + nomeLoc); locacao = ep.Locacoes[nomeLoc]; }
+                        else { locacao = new Locacao { Linha = li + 1, Nome = nomeLoc }; ep.Locacoes[nomeLoc] = locacao; }
                     }
                     else if (nome.StartsWith("Cena "))
                     {
                         secao = "Cena";
-                        cena = new Cena();
+                        cena = new Cena { Linha = li + 1 };
                         int num;
                         if (int.TryParse(nome.Substring(5).Trim(), out num)) cena.Numero = num; else cena.Numero = cenaEsperada;
                         cenaEsperada++;
                         ep.Cenas.Add(cena);
                     }
-                    else { secao = "?"; ep.Erros.Add("secao desconhecida: " + t); }
+                    else { secao = "?"; ep.Erros.Add(Texto.L(li + 1) + "secao desconhecida: " + t); }
                     continue;
                 }
                 if (t.StartsWith("# ")) continue; // titulo
-                if (!t.StartsWith("- ")) { ep.Erros.Add("linha fora da gramatica (linha " + (li + 1) + "): " + t); continue; }
+                if (!t.StartsWith("- ")) { ep.Erros.Add(Texto.L(li + 1) + "linha fora da gramatica: " + t); continue; }
                 string corpo = t.Substring(2).Trim();
+                int errosAntes = ep.Erros.Count;
                 try
                 {
                     if (secao == "Motor") ParseMotor(ep, corpo);
-                    else if (secao == "Elenco") { if (Texto.IdValido(corpo)) ep.Elenco.Add(corpo); else ep.Erros.Add("id de elenco invalido: " + corpo); }
-                    else if (secao == "Objetos") { if (Texto.IdValido(corpo)) ep.Objetos.Add(corpo); else ep.Erros.Add("id de objeto invalido: " + corpo); }
+                    else if (secao == "Elenco") { if (Texto.IdValido(corpo)) { ep.Elenco.Add(corpo); if (!ep.LinhaCadastro.ContainsKey(corpo)) ep.LinhaCadastro[corpo] = li + 1; } else ep.Erros.Add("id de elenco invalido: " + corpo); }
+                    else if (secao == "Objetos") { if (Texto.IdValido(corpo)) { ep.Objetos.Add(corpo); if (!ep.LinhaCadastro.ContainsKey(corpo)) ep.LinhaCadastro[corpo] = li + 1; } else ep.Erros.Add("id de objeto invalido: " + corpo); }
                     else if (secao == "Acervo") ParseAcervo(ep, corpo);
+                    else if (secao == "Audio") ParseAudioLegenda(ep, null, corpo);
                     else if (secao == "Locacao" && locacao != null) ParseLocacao(ep, locacao, corpo);
                     else if (secao == "Cena" && cena != null)
                     {
@@ -781,16 +829,25 @@ namespace Motor2D
                     }
                     else ep.Erros.Add("linha fora de secao: " + corpo);
                 }
-                catch (Exception ex) { ep.Erros.Add("linha " + (li + 1) + " (" + corpo + "): " + ex.Message); }
+                catch (Exception ex) { ep.Erros.Add(Texto.L(li + 1) + "(" + corpo + "): " + ex.Message); }
+                // erro que o parser anotou sem lancar (acervo repetido, id
+                // invalido...) ganha a linha daqui: nenhum erro de parser
+                // sai sem "linha N:".
+                for (int ei = errosAntes; ei < ep.Erros.Count; ei++)
+                {
+                    string eAtual = ep.Erros[ei];
+                    bool jaTemLinha = eAtual.StartsWith("linha ") && eAtual.Length > 6 && char.IsDigit(eAtual[6]);
+                    if (!jaTemLinha) ep.Erros[ei] = Texto.L(li + 1) + eAtual;
+                }
             }
             Conferencia(ep);
             return ep;
         }
         static void ParseMotor(Episodio ep, string c)
         {
-            if (c.StartsWith("fps:")) ep.Fps = int.Parse(c.Substring(4).Trim());
-            else if (c.StartsWith("quadro:")) { var p = c.Substring(7).Trim().Split(' '); ep.QuadroW = int.Parse(p[0]); ep.QuadroH = int.Parse(p[1]); }
-            else if (c.StartsWith("quadros:")) ep.QuadrosTotal = int.Parse(c.Substring(8).Trim());
+            if (c.StartsWith("fps:")) { ep.Fps = int.Parse(c.Substring(4).Trim()); ep.LinhaMotor["fps"] = ep.LinhaAtual; }
+            else if (c.StartsWith("quadro:")) { var p = c.Substring(7).Trim().Split(' '); ep.QuadroW = int.Parse(p[0]); ep.QuadroH = int.Parse(p[1]); ep.LinhaMotor["quadro"] = ep.LinhaAtual; }
+            else if (c.StartsWith("quadros:")) { ep.QuadrosTotal = int.Parse(c.Substring(8).Trim()); ep.LinhaMotor["quadros"] = ep.LinhaAtual; }
             else if (c.StartsWith("origem:") || c.StartsWith("eixo-y:")) { }
             else throw new Exception("chave de Motor desconhecida");
         }
@@ -801,7 +858,49 @@ namespace Motor2D
             string nome = c.Substring(0, eq).Trim(), caminho = c.Substring(eq + 1).Trim();
             if (!Texto.CaminhoValido(caminho)) throw new Exception("caminho invalido no acervo: " + caminho);
             if (ep.Acervo.ContainsKey(nome)) { ep.Erros.Add("chave repetida no acervo: " + nome + " (a segunda entrada nao sobrescreve a primeira)"); return; }
+            if (EhFolhaBruta(caminho)) ep.Erros.Add(Texto.L(ep.LinhaAtual) + "FOLHA_COMO_SPRITE: acervo " + nome + " aponta pra folha bruta (" + caminho + "); extraia poses individuais");
             ep.Acervo[nome] = caminho;
+            ep.LinhaAcervo[nome] = ep.LinhaAtual;
+        }
+        // Audio/legenda opt-in: "narracao|sfx|musica: <arquivo> em <tempo>
+        // [volume N]" e "legenda: <inicio>..<fim> <texto>". cena null =
+        // tempo absoluto (## Audio); senao tempo local da cena. Tempo em
+        // q ou s exato, como duracao. Arquivo relativo ao projeto.
+        static void ParseAudioLegenda(Episodio ep, Cena cena, string c)
+        {
+            if (c.StartsWith("legenda:"))
+            {
+                string resto = c.Substring(8).Trim();
+                int esp = resto.IndexOf(' ');
+                if (esp < 0) throw new Exception("legenda mal formada (legenda: 0q..72q texto)");
+                string faixa = resto.Substring(0, esp), texto = resto.Substring(esp + 1).Trim();
+                int pp = faixa.IndexOf("..");
+                if (pp < 0 || texto.Length == 0) throw new Exception("legenda mal formada (legenda: 0q..72q texto)");
+                int ini, fim; string err;
+                if (!Texto.Duracao(faixa.Substring(0, pp), ep.Fps, out ini, out err)) throw new Exception("legenda: " + err);
+                if (!Texto.Duracao(faixa.Substring(pp + 2), ep.Fps, out fim, out err)) throw new Exception("legenda: " + err);
+                if (ini < 0 || fim <= ini) throw new Exception("legenda com faixa invalida (fim tem de ser depois do inicio): " + faixa);
+                ep.Legendas.Add(new Legenda { Linha = ep.LinhaAtual, Inicio = ini, Fim = fim, Texto = texto, Cena = cena });
+                return;
+            }
+            string tipo = null;
+            foreach (string t in new[] { "narracao", "sfx", "musica" })
+                if (c.StartsWith(t + ":")) tipo = t;
+            if (tipo == null) throw new Exception("linha de audio desconhecida (narracao:, sfx:, musica: ou legenda:)");
+            var p = c.Substring(tipo.Length + 1).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length < 3 || p[1] != "em") throw new Exception(tipo + " mal formado (" + tipo + ": audio/arquivo.wav em 0q [volume N])");
+            if (!Texto.CaminhoValido(p[0])) throw new Exception("caminho invalido em " + tipo + ": " + p[0]);
+            int inicio; string errA;
+            if (!Texto.Duracao(p[2], ep.Fps, out inicio, out errA)) throw new Exception(tipo + ": " + errA);
+            if (inicio < 0) throw new Exception(tipo + " com inicio negativo: " + p[2]);
+            int volume = 100;
+            for (int i = 3; i < p.Length; i += 2)
+            {
+                if (p[i] != "volume" || i + 1 >= p.Length) throw new Exception("token desconhecido em " + tipo + ": " + p[i] + " (use volume N)");
+                volume = int.Parse(p[i + 1]);
+                if (volume < 0 || volume > 200) throw new Exception("volume fora de 0..200 em " + tipo + ": " + volume);
+            }
+            ep.CuesAudio.Add(new CueAudio { Linha = ep.LinhaAtual, Tipo = tipo, Arquivo = p[0], Inicio = inicio, Volume = volume, Cena = cena });
         }
         // Suporte: "chao" | "movel:<id> [tol N]" | "ator:<nome>.<socket>".
         // Devolve quantos tokens consumiu. tol padrao 40px mundo.
@@ -874,7 +973,7 @@ namespace Motor2D
                 string resto = c.Substring(5).Trim();
                 int dois = resto.IndexOf(':');
                 if (dois <= 0) throw new Exception("item mal formado (item <nome>: pose <dono:pose> em X Y escala N suporte ...): " + c);
-                var item = new ItemLocacao { Nome = resto.Substring(0, dois).Trim() };
+                var item = new ItemLocacao { Linha = ep.LinhaAtual, Nome = resto.Substring(0, dois).Trim() };
                 if (!Texto.IdValido(item.Nome)) throw new Exception("item com nome invalido: " + item.Nome);
                 foreach (var outro in loc.Itens) if (outro.Nome == item.Nome) throw new Exception("item repetido na locacao " + loc.Nome + ": " + item.Nome);
                 var p = resto.Substring(dois + 1).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -981,7 +1080,7 @@ namespace Motor2D
                 if (v == "terrestre" || v == "aereo") cena.ChaoTipo = v;
                 else throw new Exception("chao invalido (terrestre ou aereo)");
             }
-            else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave" && cena.Amostragem != "area") throw new Exception("amostragem invalida (vizinho, suave ou area)"); }
+            else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave" && cena.Amostragem != "area" && cena.Amostragem != "area-borda") throw new Exception("amostragem invalida (vizinho, suave, area ou area-borda)"); }
             else if (c.StartsWith("tint-cena:"))
             {
                 var p = c.Substring(10).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1025,12 +1124,12 @@ namespace Motor2D
             {
                 int q; string err;
                 if (!Texto.Duracao(c.Substring(8).Trim(), ep.Fps, out q, out err)) throw new Exception(err);
-                cena.Duracao = q;
+                cena.Duracao = q; cena.LinhaDuracao = ep.LinhaAtual;
             }
             else if (c.StartsWith("transicao:"))
             {
                 var p = c.Substring(10).Trim().Split(' ');
-                cena.TransicaoTipo = p[0];
+                cena.TransicaoTipo = p[0]; cena.LinhaTransicao = ep.LinhaAtual;
                 if (p[0] == "corte") cena.TransicaoQuadros = 0;
                 else if ((p[0] == "fade" || p[0] == "crossfade") && p.Length > 1)
                 {
@@ -1085,6 +1184,8 @@ namespace Motor2D
                 if (!pa[1].EndsWith("q") || !int.TryParse(pa[1].Substring(0, pa[1].Length - 1), out int acq)) throw new Exception("acende mal formado (acende: item Nq)");
                 cena.AcendeCena[pa[0]] = acq;
             }
+            else if (c.StartsWith("narracao:") || c.StartsWith("sfx:") || c.StartsWith("musica:") || c.StartsWith("legenda:"))
+                ParseAudioLegenda(ep, cena, c); // tempo local da cena
             else throw new Exception("propriedade de cena desconhecida");
         }
         static void ParseCamada(Episodio ep, Cena cena, string c)
@@ -1098,6 +1199,7 @@ namespace Motor2D
             // nome: caminho parallax P [espelho sim|nao] [plano frente|fundo]
             if (p.Length < 3 || p[1] != "parallax") throw new Exception("camada mal formada: " + c);
             if (!Texto.CaminhoValido(p[0])) throw new Exception("caminho invalido na camada: " + p[0]);
+            if (EhFolhaBruta(p[0])) ep.Erros.Add(Texto.L(ep.LinhaAtual) + "FOLHA_COMO_SPRITE: camada " + nome + " aponta pra folha bruta (" + p[0] + ")");
             int par = int.Parse(p[2]);
             if (par < 0 || par > 200) throw new Exception("parallax fora de 0..200");
             bool espelho = false; string plano = null; int desfoque = 0;
@@ -1119,14 +1221,14 @@ namespace Motor2D
                 }
                 else throw new Exception("camada mal formada: " + c);
             }
-            var camada = new Camada { Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho, Plano = plano, Desfoque = desfoque };
+            var camada = new Camada { Linha = ep.LinhaAtual, Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho, Plano = plano, Desfoque = desfoque };
             camada.JanelasNoite.AddRange(janelas);
             cena.Camadas.Add(camada);
         }
         static void ParseCamera(Episodio ep, Cena cena, string c)
         {
             if (c.StartsWith("modo:")) { cena.CamModo = c.Substring(5).Trim(); if (cena.CamModo != "travada" && cena.CamModo != "pan" && cena.CamModo != "zoom") throw new Exception("modo de camera invalido"); }
-            else if (c.StartsWith("zoom:")) cena.CamZoom = int.Parse(c.Substring(5).Trim());
+            else if (c.StartsWith("zoom:")) { cena.CamZoom = int.Parse(c.Substring(5).Trim()); cena.LinhaZoom = ep.LinhaAtual; }
             else
             {
                 // chave de camera: "48q em 120 0 [zoom 1500] [easing]" - zoom e easing opcionais, em qualquer ordem.
@@ -1142,7 +1244,7 @@ namespace Motor2D
                     else if (Texto.Easings.Contains(p[i])) { if (ch.Easing != null) throw new Exception("easing repetido na chave de camera: " + c); ch.Easing = p[i]; i += 1; }
                     else throw new Exception("token desconhecido na chave de camera: " + p[i]);
                 }
-                cena.CamChaves.Add(ch);
+                cena.CamChaves.Add(ch); cena.CamChavesLinhas.Add(ep.LinhaAtual);
             }
         }
         static void ParseTrilha(Episodio ep, Cena cena, Trilha trilha, string c)
@@ -1300,7 +1402,7 @@ namespace Motor2D
                 int ie = p[1] == "efeito:" ? 3 : 2;
                 if (nomeEfeito != "puff" && nomeEfeito != "brilho")
                     throw new Exception("efeito invalido (puff ou brilho): " + nomeEfeito);
-                var me = new MacroTrilha { Tipo = "efeito", EfeitoNome = nomeEfeito, Inicio = qe };
+                var me = new MacroTrilha { Linha = ep.LinhaAtual, Tipo = "efeito", EfeitoNome = nomeEfeito, Inicio = qe };
                 while (ie < p.Length)
                 {
                     if (p[ie] == "duracao")
@@ -1328,7 +1430,7 @@ namespace Motor2D
             {
                 int qt; string errt;
                 if (!Texto.Duracao(p[0], ep.Fps, out qt, out errt)) throw new Exception(errt);
-                trilha.Macros.Add(new MacroTrilha { Tipo = "troca", Inicio = qt, Fim = qt, PoseAlvo = p[2] });
+                trilha.Macros.Add(new MacroTrilha { Linha = ep.LinhaAtual, Tipo = "troca", Inicio = qt, Fim = qt, PoseAlvo = p[2] });
                 return;
             }
             trilha.Chaves.Add(ParseMarcoTokens(ep, p));
@@ -1340,7 +1442,7 @@ namespace Motor2D
         {
             int q; string err;
             if (!Texto.Duracao(p[0], ep.Fps, out q, out err)) throw new Exception(err);
-            var ch = new ChaveTrilha { Quadro = q };
+            var ch = new ChaveTrilha { Linha = ep.LinhaAtual, Quadro = q };
             int i = 1;
             while (i < p.Length)
             {
@@ -1380,7 +1482,7 @@ namespace Motor2D
             if (!Texto.IdValido(nome)) throw new Exception("subPeca com nome invalido: " + nome);
             SubPeca sub = null;
             foreach (var sp in trilha.SubPecas) if (sp.Nome == nome) sub = sp;
-            if (sub == null) { sub = new SubPeca { Nome = nome }; trilha.SubPecas.Add(sub); }
+            if (sub == null) { sub = new SubPeca { Linha = ep.LinhaAtual, Nome = nome }; trilha.SubPecas.Add(sub); }
             var p = resto.Substring(dois + 1).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             if (p.Length >= 2 && p[0] == "oscila")
             {
@@ -1409,7 +1511,7 @@ namespace Motor2D
             int ini, fim; string err;
             if (trecho.Length != 2 || !Texto.Duracao(trecho[0], ep.Fps, out ini, out err) || !Texto.Duracao(trecho[1], ep.Fps, out fim, out err))
                 throw new Exception("trecho de macro invalido: " + p[0]);
-            var m = new MacroTrilha { Tipo = p[1], Inicio = ini, Fim = fim };
+            var m = new MacroTrilha { Linha = ep.LinhaAtual, Tipo = p[1], Inicio = ini, Fim = fim };
             int i = 2;
             if (m.Tipo == "caminhar")
             {
@@ -1478,25 +1580,44 @@ namespace Motor2D
                 int q; string err;
                 if (!Texto.Duracao(p[0], ep.Fps, out q, out err)) throw new Exception(err);
                 if (p[1] != "aberta" && p[1] != "fechada") throw new Exception("marca de boca invalida");
-                fala.Marcas.Add(new MarcaBoca { Quadro = q, Aberta = p[1] == "aberta" });
+                fala.Marcas.Add(new MarcaBoca { Linha = ep.LinhaAtual, Quadro = q, Aberta = p[1] == "aberta" });
             }
             else throw new Exception("linha de fala desconhecida");
         }
 
-        static Bitmap BitmapDe(Episodio ep, string caminhoRel)
+        static Bitmap BitmapDe(Episodio ep, string caminhoRel, int linha = 0)
         {
             string abs = Path.Combine(ep.Diretorio, caminhoRel.Replace('/', Path.DirectorySeparatorChar));
             Bitmap b;
             if (ep.Bitmaps.TryGetValue(abs, out b)) return b;
-            if (!File.Exists(abs)) { ep.Erros.Add("arquivo nao encontrado: " + caminhoRel); return null; }
+            if (!File.Exists(abs)) { ep.Erros.Add(Texto.L(linha) + "arquivo nao encontrado: " + caminhoRel); return null; }
             try { b = Png.Load(abs); }
-            catch (Exception ex) { ep.Erros.Add("PNG nao abre (" + caminhoRel + "): " + ex.Message); return null; }
+            catch (Exception ex) { ep.Erros.Add(Texto.L(linha) + "PNG nao abre (" + caminhoRel + "): " + ex.Message); return null; }
             ep.Bitmaps[abs] = b;
             return b;
         }
+        // deslocamento global da cena no filme (crossfade sobrepoe o inicio
+        // da cena seguinte): tempo local de audio/legenda soma daqui.
+        public static int DeslocCena(Episodio ep, Cena cena)
+        {
+            int desloc = 0;
+            foreach (var c in ep.Cenas)
+            {
+                if (c == cena) return desloc;
+                desloc += c.Duracao;
+                if (c.TransicaoTipo == "crossfade") desloc -= c.TransicaoQuadros;
+            }
+            return desloc;
+        }
+        public static int InicioGlobal(Episodio ep, CueAudio cue) { return (cue.Cena != null ? DeslocCena(ep, cue.Cena) : 0) + cue.Inicio; }
+        public static int InicioGlobal(Episodio ep, Legenda leg) { return (leg.Cena != null ? DeslocCena(ep, leg.Cena) : 0) + leg.Inicio; }
+        public static int FimGlobal(Episodio ep, Legenda leg) { return (leg.Cena != null ? DeslocCena(ep, leg.Cena) : 0) + leg.Fim; }
+        static int LinhaAcervoDe(Episodio ep, string nome) { int l; return ep.LinhaAcervo.TryGetValue(nome, out l) ? l : 0; }
+        static int LinhaCadastroDe(Episodio ep, string nome) { int l; return ep.LinhaCadastro.TryGetValue(nome, out l) ? l : 0; }
+        static int LinhaMotorDe(Episodio ep, string chave) { int l; return ep.LinhaMotor.TryGetValue(chave, out l) ? l : 0; }
         static void Conferencia(Episodio ep)
         {
-            if (Array.IndexOf(new int[]{24,25,30,40,48,50,60,100,120}, ep.Fps) < 0) ep.Erros.Add("fps fora da lista fechada {24,25,30,40,48,50,60,100,120}: " + ep.Fps);
+            if (Array.IndexOf(new int[]{24,25,30,40,48,50,60,100,120}, ep.Fps) < 0) ep.Erros.Add(Texto.L(LinhaMotorDe(ep, "fps")) + "fps fora da lista fechada {24,25,30,40,48,50,60,100,120}: " + ep.Fps);
             if (ep.Cenas.Count == 0) { ep.Erros.Add("episodio sem cenas"); return; }
             // total de quadros
             int soma = 0;
@@ -1504,7 +1625,7 @@ namespace Motor2D
             for (int i = 0; i + 1 < ep.Cenas.Count; i++)
                 if (ep.Cenas[i].TransicaoTipo == "crossfade") soma -= ep.Cenas[i].TransicaoQuadros;
             if (ep.QuadrosTotal > 0 && soma != ep.QuadrosTotal)
-                ep.Erros.Add("quadros do cabecalho (" + ep.QuadrosTotal + ") nao batem com a soma das cenas (" + soma + ")");
+                ep.Erros.Add(Texto.L(LinhaMotorDe(ep, "quadros")) + "quadros do cabecalho (" + ep.QuadrosTotal + ") nao batem com a soma das cenas (" + soma + ")");
             // transicao declarada na cena vale pra passagem pra PROXIMA: crossfade tem de
             // caber nas duas cenas e transicao na ultima cena nao pode ser ignorada em silencio
             for (int i = 0; i < ep.Cenas.Count; i++)
@@ -1512,13 +1633,13 @@ namespace Motor2D
                 var ci = ep.Cenas[i];
                 if (ci.TransicaoTipo == "corte") continue;
                 if (i + 1 >= ep.Cenas.Count)
-                    ep.Erros.Add("cena " + ci.Numero + ": transicao " + ci.TransicaoTipo + " na ultima cena seria ignorada (sem cena seguinte); tire a transicao ou acrescente uma cena");
+                    ep.Erros.Add(Texto.L(ci.LinhaTransicao > 0 ? ci.LinhaTransicao : ci.Linha) + "cena " + ci.Numero + ": transicao " + ci.TransicaoTipo + " na ultima cena seria ignorada (sem cena seguinte); tire a transicao ou acrescente uma cena");
                 else if (ci.TransicaoTipo == "crossfade" && ci.TransicaoQuadros >= ep.Cenas[i + 1].Duracao)
-                    ep.Erros.Add("cena " + ci.Numero + ": crossfade de " + ci.TransicaoQuadros + "q nao cabe na cena seguinte (" + ep.Cenas[i + 1].Duracao + "q); a duracao tem de ser menor que as duas cenas");
+                    ep.Erros.Add(Texto.L(ci.LinhaTransicao > 0 ? ci.LinhaTransicao : ci.Linha) + "cena " + ci.Numero + ": crossfade de " + ci.TransicaoQuadros + "q nao cabe na cena seguinte (" + ep.Cenas[i + 1].Duracao + "q); a duracao tem de ser menor que as duas cenas");
             }
             // nome nao pode ser personagem e objeto ao mesmo tempo (a conferencia distingue pelo cadastro)
             foreach (string nome in ep.Objetos)
-                if (ep.Elenco.Contains(nome)) ep.Erros.Add("nome no elenco e nos objetos ao mesmo tempo: " + nome);
+                if (ep.Elenco.Contains(nome)) ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, nome)) + "nome no elenco e nos objetos ao mesmo tempo: " + nome);
             // sidecars por personagem (personagens/) e por objeto (objetos/): mesmo formato, pivo livre no objeto
             var sidecars = new Dictionary<string, Dictionary<string, PoseInfo>>();
             var cadastros = new List<Tuple<string, string>>();
@@ -1534,13 +1655,13 @@ namespace Motor2D
                 bool temPose = false;
                 foreach (var kv in ep.Acervo) if (kv.Key.StartsWith(person + ":")) temPose = true;
                 if (!temPose) continue;
-                if (!File.Exists(abs)) { ep.Erros.Add("sidecar ausente: " + rel); continue; }
+                if (!File.Exists(abs)) { ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, person)) + "sidecar ausente: " + rel); continue; }
                 try
                 {
                     using (var doc = JsonDocument.Parse(File.ReadAllText(abs)))
                     {
                         var root = doc.RootElement;
-                        if (root.GetProperty("schema").GetInt32() != 1) ep.Erros.Add("sidecar schema != 1: " + rel);
+                        if (root.GetProperty("schema").GetInt32() != 1) ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, person)) + "sidecar schema != 1: " + rel);
                         JsonElement raizCampo;
                         int canFlipRaiz = -1;
                         if (root.TryGetProperty("poseBase", out raizCampo) && raizCampo.ValueKind == JsonValueKind.String)
@@ -1549,10 +1670,10 @@ namespace Motor2D
                             canFlipRaiz = raizCampo.GetBoolean() ? 1 : 0;
                         foreach (var ent in root.GetProperty("poses").EnumerateArray())
                         {
-                            if (TemPropriedade(ent, "malha")) { ep.Erros.Add("sidecar com malha recusado: " + rel); continue; }
+                            if (TemPropriedade(ent, "malha")) { ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, person)) + "sidecar com malha recusado: " + rel); continue; }
                             string nome = ent.GetProperty("nome").GetString();
                             foreach (string seg in nome.Replace(':', ' ').Replace('-', ' ').Split(' '))
-                                if (Texto.Pecas.Contains(seg)) { ep.Erros.Add("nome de peca recusado na importacao: " + nome); }
+                                if (Texto.Pecas.Contains(seg)) { ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, person)) + "nome de peca recusado na importacao: " + nome); }
                             var ret = ent.GetProperty("retangulo");
                             var piv = ent.GetProperty("pivo");
                             var info = new PoseInfo
@@ -1572,13 +1693,13 @@ namespace Motor2D
                             {
                                 info.Olhar = campo.GetString();
                                 if (info.Olhar != "esquerda" && info.Olhar != "direita" && info.Olhar != "frente")
-                                    ep.Erros.Add("olhar invalido no sidecar (" + nome + "): " + info.Olhar + " (use esquerda, direita ou frente)");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "olhar invalido no sidecar (" + nome + "): " + info.Olhar + " (use esquerda, direita ou frente)");
                             }
                             if (ent.TryGetProperty("postura", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
                                 info.Postura = campo.GetString();
                                 if (info.Postura != "em-pe" && info.Postura != "sentado" && info.Postura != "ajoelhado" && info.Postura != "busto" && info.Postura != "objeto" && info.Postura != "quadrupede" && info.Postura != "deitado")
-                                    ep.Erros.Add("postura invalida no sidecar (" + nome + "): " + info.Postura + " (use em-pe, sentado, ajoelhado, busto, objeto, quadrupede ou deitado)");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "postura invalida no sidecar (" + nome + "): " + info.Postura + " (use em-pe, sentado, ajoelhado, busto, objeto, quadrupede ou deitado)");
                             }
                             if (ent.TryGetProperty("pad", out campo) && campo.ValueKind == JsonValueKind.Number)
                                 info.Pad = campo.GetInt32();
@@ -1591,13 +1712,13 @@ namespace Motor2D
                             {
                                 info.Gaze = campo.GetString();
                                 if (info.Gaze != "esquerda" && info.Gaze != "direita" && info.Gaze != "frente" && info.Gaze != "baixo")
-                                    ep.Erros.Add("gaze invalido no sidecar (" + nome + "): " + info.Gaze + " (use esquerda, direita, frente ou baixo)");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "gaze invalido no sidecar (" + nome + "): " + info.Gaze + " (use esquerda, direita, frente ou baixo)");
                             }
                             if (ent.TryGetProperty("facing", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
                                 info.Facing = campo.GetString();
                                 if (info.Facing != "esquerda" && info.Facing != "direita" && info.Facing != "frente")
-                                    ep.Erros.Add("facing invalido no sidecar (" + nome + "): " + info.Facing + " (use esquerda, direita ou frente)");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "facing invalido no sidecar (" + nome + "): " + info.Facing + " (use esquerda, direita ou frente)");
                             }
                             if (ent.TryGetProperty("canFlip", out campo) && (campo.ValueKind == JsonValueKind.True || campo.ValueKind == JsonValueKind.False))
                                 info.CanFlip = campo.GetBoolean() ? 1 : 0;
@@ -1608,7 +1729,7 @@ namespace Motor2D
                                 info.CabecaW = campo.GetProperty("w").GetInt32();
                                 info.CabecaH = campo.GetProperty("h").GetInt32();
                                 if (info.CabecaW <= 0 || info.CabecaH <= 0)
-                                    ep.Erros.Add("cabeca com tamanho invalido no sidecar (" + nome + ")");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "cabeca com tamanho invalido no sidecar (" + nome + ")");
                             }
                             if (ent.TryGetProperty("corpoPx", out campo) && campo.ValueKind == JsonValueKind.Number)
                                 info.CorpoPx = campo.GetInt32();
@@ -1625,16 +1746,18 @@ namespace Motor2D
                                         int sx = anc.Value.GetProperty("x").GetInt32(), sy = anc.Value.GetProperty("y").GetInt32();
                                         int[] existente;
                                         if (info.Ancoras.TryGetValue(anc.Name, out existente) && (existente[0] != sx || existente[1] != sy))
-                                            ep.Erros.Add("socket " + anc.Name + " da pose " + nome + " declarado em ancoras (" + existente[0] + "," + existente[1] + ") e sockets (" + sx + "," + sy + ") com coordenadas diferentes");
+                                            ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "socket " + anc.Name + " da pose " + nome + " declarado em ancoras (" + existente[0] + "," + existente[1] + ") e sockets (" + sx + "," + sy + ") com coordenadas diferentes");
                                         else info.Ancoras[anc.Name] = new[] { sx, sy };
                                     }
                             if (ent.TryGetProperty("requerOperador", out campo) && (campo.ValueKind == JsonValueKind.True || campo.ValueKind == JsonValueKind.False))
                                 info.RequerOperador = campo.GetBoolean();
+                            if (ent.TryGetProperty("opacaIntencional", out campo) && (campo.ValueKind == JsonValueKind.True || campo.ValueKind == JsonValueKind.False))
+                                info.OpacaIntencional = campo.GetBoolean();
                             if (ent.TryGetProperty("perfilSombra", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
                                 info.PerfilSombra = campo.GetString();
                                 if (info.PerfilSombra != "rasteiro" && info.PerfilSombra != "em_pe" && info.PerfilSombra != "apoiado" && info.PerfilSombra != "sem_sombra")
-                                    ep.Erros.Add("perfilSombra invalido no sidecar (" + nome + "): " + info.PerfilSombra + " (use rasteiro, em_pe, apoiado ou sem_sombra)");
+                                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "perfilSombra invalido no sidecar (" + nome + "): " + info.PerfilSombra + " (use rasteiro, em_pe, apoiado ou sem_sombra)");
                             }
                             if (ent.TryGetProperty("mao", out campo) && campo.ValueKind == JsonValueKind.Object)
                                 info.Ancoras["mao"] = new[] { campo.GetProperty("x").GetInt32(), campo.GetProperty("y").GetInt32() };
@@ -1646,28 +1769,28 @@ namespace Motor2D
                             int limPivoX = info.RetW + (info.Pad > 0 ? 2 * info.Pad : 0);
                             int limPivoY = info.RetH + (info.Pad > 0 ? 2 * info.Pad : 0);
                             if (info.PivoX < 0 || info.PivoX >= limPivoX || info.PivoY < 0 || info.PivoY >= limPivoY)
-                                ep.Erros.Add("pivo fora do retangulo: " + nome);
-                            if (mapa.ContainsKey(nome)) ep.Erros.Add("pose repetida no sidecar: " + nome + " (" + rel + ")");
+                                ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "pivo fora do retangulo: " + nome);
+                            if (mapa.ContainsKey(nome)) ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "pose repetida no sidecar: " + nome + " (" + rel + ")");
                             else mapa[nome] = info;
                         }
                     }
                 }
-                catch (Exception ex) { ep.Erros.Add("sidecar ilegivel (" + rel + "): " + ex.Message); }
+                catch (Exception ex) { ep.Erros.Add(Texto.L(LinhaCadastroDe(ep, person)) + "sidecar ilegivel (" + rel + "): " + ex.Message); }
             }
             // poses do acervo
             foreach (var kv in ep.Acervo)
             {
                 string nome = kv.Key;
                 int dois = nome.IndexOf(':');
-                if (dois < 0) { ep.Erros.Add("nome de acervo sem personagem: " + nome); continue; }
+                if (dois < 0) { ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "nome de acervo sem personagem: " + nome); continue; }
                 string person = nome.Substring(0, dois);
-                if (!ep.Elenco.Contains(person) && !ep.Objetos.Contains(person)) { ep.Erros.Add("acervo de nome fora do elenco e dos objetos: " + nome); continue; }
+                if (!ep.Elenco.Contains(person) && !ep.Objetos.Contains(person)) { ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "acervo de nome fora do elenco e dos objetos: " + nome); continue; }
                 // identidade: o PNG de uma pose mora na pasta do proprio dono; apontar pra
                 // pasta de outro personagem troca a identidade em silencio
                 string pastaDono = (ep.Objetos.Contains(person) && !ep.Elenco.Contains(person) ? "objetos/" : "personagens/") + person + "/";
                 if (!kv.Value.StartsWith(pastaDono))
-                    ep.Erros.Add("acervo " + nome + " aponta pra fora da pasta do dono (" + kv.Value + "; esperado " + pastaDono + "...): identidade trocada?");
-                Bitmap img = BitmapDe(ep, kv.Value);
+                    ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "acervo " + nome + " aponta pra fora da pasta do dono (" + kv.Value + "; esperado " + pastaDono + "...): identidade trocada?");
+                Bitmap img = BitmapDe(ep, kv.Value, LinhaAcervoDe(ep, nome));
                 if (img == null) continue;
                 Dictionary<string, PoseInfo> mapa;
                 PoseInfo info;
@@ -1675,7 +1798,7 @@ namespace Motor2D
                 {
                     info.Arquivo = kv.Value; info.Img = img;
                     if (info.Pad >= 0 && (img.W != info.RetW + 2 * info.Pad || img.H != info.RetH + 2 * info.Pad))
-                        ep.Erros.Add("pose " + nome + ": PNG " + img.W + "x" + img.H + " != retangulo " + info.RetW + "x" + info.RetH + " + 2*pad " + info.Pad);
+                        ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "pose " + nome + ": PNG " + img.W + "x" + img.H + " != retangulo " + info.RetW + "x" + info.RetH + " + 2*pad " + info.Pad);
                     if (info.HashPng != null)
                     {
                         string absPng = Path.Combine(ep.Diretorio, kv.Value.Replace('/', Path.DirectorySeparatorChar));
@@ -1683,11 +1806,11 @@ namespace Motor2D
                         using (var sha = SHA256.Create())
                             hashAtual = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(absPng))).Replace("-", "").ToLowerInvariant();
                         if (hashAtual != info.HashPng.ToLowerInvariant())
-                            ep.Erros.Add("pose " + nome + ": hashPng do sidecar nao bate com o PNG (asset trocado sem reextrair?)");
+                            ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "pose " + nome + ": hashPng do sidecar nao bate com o PNG (asset trocado sem reextrair?)");
                     }
                     ep.Poses[nome] = info;
                 }
-                else ep.Erros.Add("pose sem entrada no sidecar (sem pivo): " + nome);
+                else ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, nome)) + "pose sem entrada no sidecar (sem pivo): " + nome);
             }
             // caixa opaca em cache (sombra procedural e travas de direcao) e
             // fator da poseBase: a pose herda a razao px/tela da pose base pelo
@@ -1701,15 +1824,28 @@ namespace Motor2D
                     int mnx, mny, mxx, mxy, opq;
                     Recorte.CaixaOpaca(info.Img, out mnx, out mny, out mxx, out mxy, out opq);
                     info.CaixaMinX = mnx; info.CaixaMinY = mny; info.CaixaMaxX = mxx; info.CaixaMaxY = mxy;
+                    // pose 100% opaca (nenhum pixel com alfa<250): sem recorte,
+                    // entra como quadrado (fundo/magenta da folha junto). Aviso
+                    // no conferir; no --estrito barra sem justificativa em
+                    // aceitos.txt. Opaca de proposito: "opacaIntencional": true
+                    // no sidecar. Camada de cenario nao entra (fundo e opaco).
+                    if (!info.OpacaIntencional)
+                    {
+                        bool temTransparente = false;
+                        for (int pi = 3; pi < info.Img.Px.Length; pi += 4)
+                            if (info.Img.Px[pi] < 250) { temTransparente = true; break; }
+                        if (!temTransparente)
+                            ep.Avisos.Add("AVISO " + Texto.L(LinhaAcervoDe(ep, kv.Key)) + "pose " + kv.Key + " opaca total (" + info.Img.W + "x" + info.Img.H + ", nenhum pixel transparente): sem recorte, renderiza como quadrado com o fundo da folha; reextraia com transparencia ou declare \"opacaIntencional\": true no sidecar se for de proposito");
+                    }
                 }
             }
             foreach (var kv in ep.PoseBase)
             {
                 PoseInfo baseInfo;
                 if (!ep.Poses.TryGetValue(kv.Value, out baseInfo))
-                { ep.Erros.Add("poseBase de " + kv.Key + " nao esta no acervo: " + kv.Value); continue; }
+                { ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, kv.Value)) + "poseBase de " + kv.Key + " nao esta no acervo: " + kv.Value); continue; }
                 if (baseInfo.CorpoPx <= 0)
-                { ep.Erros.Add("poseBase " + kv.Value + " sem corpoPx no sidecar (a razao do corpo nao tem referencia)"); continue; }
+                { ep.Erros.Add(Texto.L(LinhaAcervoDe(ep, kv.Value)) + "poseBase " + kv.Value + " sem corpoPx no sidecar (a razao do corpo nao tem referencia)"); continue; }
                 foreach (var pk in ep.Poses)
                 {
                     if (!pk.Key.StartsWith(kv.Key + ":")) continue;
@@ -1753,6 +1889,31 @@ namespace Motor2D
                 deslocGlobal += cena.Duracao;
                 if (cena.TransicaoTipo == "crossfade") deslocGlobal -= cena.TransicaoQuadros;
             }
+            // audio/legenda opt-in: arquivo tem de existir e o tempo tem de
+            // caber (local na cena, absoluto no episodio). Legenda sobreposta
+            // e aviso (duas linhas na tela), nao erro.
+            foreach (var cue in ep.CuesAudio)
+            {
+                string absAudio = Path.Combine(ep.Diretorio, cue.Arquivo.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(absAudio))
+                    ep.Erros.Add(Texto.L(cue.Linha) + cue.Tipo + ": arquivo de audio nao encontrado: " + cue.Arquivo);
+                if (cue.Cena != null && cue.Cena.Duracao > 0 && cue.Inicio >= cue.Cena.Duracao)
+                    ep.Erros.Add(Texto.L(cue.Linha) + "cena " + cue.Cena.Numero + ": " + cue.Tipo + " comeca em " + cue.Inicio + "q, fora da cena (" + cue.Cena.Duracao + "q)");
+                if (cue.Cena == null && soma > 0 && cue.Inicio >= soma)
+                    ep.Erros.Add(Texto.L(cue.Linha) + cue.Tipo + " comeca em " + cue.Inicio + "q, fora do episodio (" + soma + "q)");
+            }
+            foreach (var leg in ep.Legendas)
+            {
+                if (leg.Cena != null && leg.Cena.Duracao > 0 && leg.Fim > leg.Cena.Duracao)
+                    ep.Erros.Add(Texto.L(leg.Linha) + "cena " + leg.Cena.Numero + ": legenda " + leg.Inicio + "q.." + leg.Fim + "q passa da cena (" + leg.Cena.Duracao + "q); encurte ou declare na secao ## Audio");
+                if (leg.Cena == null && soma > 0 && leg.Fim > soma)
+                    ep.Erros.Add(Texto.L(leg.Linha) + "legenda " + leg.Inicio + "q.." + leg.Fim + "q passa do episodio (" + soma + "q)");
+            }
+            var legsOrd = new List<Legenda>(ep.Legendas);
+            legsOrd.Sort((a, b) => InicioGlobal(ep, a).CompareTo(InicioGlobal(ep, b)));
+            for (int i = 1; i < legsOrd.Count; i++)
+                if (InicioGlobal(ep, legsOrd[i]) < FimGlobal(ep, legsOrd[i - 1]))
+                    ep.Avisos.Add("AVISO " + Texto.L(legsOrd[i].Linha) + "legenda sobrepoe a anterior (" + InicioGlobal(ep, legsOrd[i]) + "q < fim " + FimGlobal(ep, legsOrd[i - 1]) + "q): duas legendas na tela ao mesmo tempo");
             Continuidade.Verificar(ep);
         }
         static bool TemVarianteBoca(Episodio ep, string personagem, string sufixo)
@@ -1774,21 +1935,21 @@ namespace Motor2D
         static void ConferenciaCena(Episodio ep, Cena cena)
         {
             bool twos = cena.Exposicao == "twos";
-            if (cena.Duracao <= 0) ep.Erros.Add("cena " + cena.Numero + ": duracao invalida");
-            if (twos && cena.Duracao % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": duracao impar em twos");
+            if (cena.Duracao <= 0) ep.Erros.Add(Texto.L(cena.LinhaDuracao > 0 ? cena.LinhaDuracao : cena.Linha) + "cena " + cena.Numero + ": duracao invalida");
+            if (twos && cena.Duracao % 2 != 0) ep.Erros.Add(Texto.L(cena.LinhaDuracao > 0 ? cena.LinhaDuracao : cena.Linha) + "cena " + cena.Numero + ": duracao impar em twos");
             if ((cena.TransicaoTipo == "fade" || cena.TransicaoTipo == "crossfade") && (cena.TransicaoQuadros <= 0 || cena.TransicaoQuadros >= cena.Duracao))
-                ep.Erros.Add("cena " + cena.Numero + ": transicao invalida");
-            if (cena.Camadas.Count == 0) ep.Erros.Add("cena " + cena.Numero + ": sem camadas");
+                ep.Erros.Add(Texto.L(cena.LinhaTransicao > 0 ? cena.LinhaTransicao : cena.Linha) + "cena " + cena.Numero + ": transicao invalida");
+            if (cena.Camadas.Count == 0) ep.Erros.Add(Texto.L(cena.Linha) + "cena " + cena.Numero + ": sem camadas");
             foreach (var cam in cena.Camadas)
                 if (cam.Plano == "fundo" && (cam.Nome == "frente" || cam.Nome == "primeiro_plano"))
-                    ep.Erros.Add("cena " + cena.Numero + ": camada " + cam.Nome + " com plano fundo (o nome promete frente); renomeie a camada ou use plano frente");
+                    ep.Erros.Add(Texto.L(cam.Linha) + "cena " + cena.Numero + ": camada " + cam.Nome + " com plano fundo (o nome promete frente); renomeie a camada ou use plano frente");
             {
                 var nomesTrilha = new HashSet<string>();
                 foreach (var tr in cena.Trilhas)
                     if (!nomesTrilha.Add(tr.Personagem))
-                        ep.Erros.Add("cena " + cena.Numero + ": duas trilhas do mesmo nome (" + tr.Personagem + ") viram clone em cena; instancia explicita ainda nao existe, use um segundo cadastro (ex. " + tr.Personagem + "2)");
+                        ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": duas trilhas do mesmo nome (" + tr.Personagem + ") viram clone em cena; instancia explicita ainda nao existe, use um segundo cadastro (ex. " + tr.Personagem + "2)");
             }
-            foreach (var cam in cena.Camadas) BitmapDe(ep, cam.Caminho);
+            foreach (var cam in cena.Camadas) BitmapDe(ep, cam.Caminho, cam.Linha);
             // chao da cena: sidecar da primeira camada de fundo que tiver um
             // (<caminho sem .png>.cenario.json). Coordenadas do mestre.
             if (cena.Chao == null)
@@ -1803,14 +1964,14 @@ namespace Motor2D
                         using (var doc = JsonDocument.Parse(File.ReadAllText(absCen)))
                         {
                             var root = doc.RootElement;
-                            if (root.GetProperty("schema").GetInt32() != 1) ep.Erros.Add("cenario schema != 1: " + relCen);
+                            if (root.GetProperty("schema").GetInt32() != 1) ep.Erros.Add(Texto.L(cam.Linha) + "cenario schema != 1: " + relCen);
                             var chao = new CenarioInfo();
                             JsonElement campo;
                             if (root.TryGetProperty("walkablePoly", out campo) && campo.ValueKind == JsonValueKind.Array)
                                 foreach (var pt in campo.EnumerateArray())
                                     chao.WalkablePoly.Add(new[] { pt[0].GetInt32(), pt[1].GetInt32() });
                             if (chao.WalkablePoly.Count > 0 && chao.WalkablePoly.Count < 3)
-                                ep.Erros.Add("walkablePoly com menos de 3 pontos: " + relCen);
+                                ep.Erros.Add(Texto.L(cam.Linha) + "walkablePoly com menos de 3 pontos: " + relCen);
                             if (root.TryGetProperty("horizonte", out campo) && campo.ValueKind == JsonValueKind.Number)
                                 chao.HorizonteY = campo.GetInt32();
                             if (root.TryGetProperty("referencia", out campo) && campo.ValueKind == JsonValueKind.Object)
@@ -1823,7 +1984,7 @@ namespace Motor2D
                                     int esc;
                                     string tok = sub2.ValueKind == JsonValueKind.Number ? sub2.GetRawText() : sub2.GetString();
                                     if (Texto.EscalaCenti(tok, out esc)) chao.RefEscalaCenti = esc;
-                                    else ep.Erros.Add("referencia.escala invalida: " + relCen);
+                                    else ep.Erros.Add(Texto.L(cam.Linha) + "referencia.escala invalida: " + relCen);
                                 }
                             }
                             if (root.TryGetProperty("tipo", out campo) && campo.ValueKind == JsonValueKind.String)
@@ -1836,15 +1997,15 @@ namespace Motor2D
                                     JsonElement jfEl; int jf = 60;
                                     if (jan.TryGetProperty("forca", out jfEl) && jfEl.ValueKind == JsonValueKind.Number) jf = jfEl.GetInt32();
                                     if (jw <= 0 || jh <= 0 || jf < 0 || jf > 100)
-                                        ep.Erros.Add("janela invalida no cenario " + relCen + " (w/h > 0, forca 0..100)");
+                                        ep.Erros.Add(Texto.L(cam.Linha) + "janela invalida no cenario " + relCen + " (w/h > 0, forca 0..100)");
                                     else chao.Janelas.Add(new[] { jx, jy, jw, jh, jf });
                                 }
                             if (chao.HorizonteY >= 0 && chao.RefY >= 0 && chao.RefY <= chao.HorizonteY)
-                                ep.Erros.Add("referencia.y tem de ficar abaixo do horizonte: " + relCen);
+                                ep.Erros.Add(Texto.L(cam.Linha) + "referencia.y tem de ficar abaixo do horizonte: " + relCen);
                             cena.Chao = chao;
                         }
                     }
-                    catch (Exception ex) { ep.Erros.Add("cenario ilegivel (" + relCen + "): " + ex.Message); }
+                    catch (Exception ex) { ep.Erros.Add(Texto.L(cam.Linha) + "cenario ilegivel (" + relCen + "): " + ex.Message); }
                     break;
                 }
             {
@@ -1856,23 +2017,23 @@ namespace Motor2D
                 bool aereo = cena.ChaoTipo == "aereo" || (cena.Chao != null && cena.Chao.Tipo == "aereo");
                 if (!temPoly && !aereo)
                 {
-                    string msg = "cena " + cena.Numero + ": cenario terrestre sem walkablePoly declarado (declare o poligono no .cenario.json da camada base, ou chao: aereo na cena se for ceu/aereo)";
+                    string msg = Texto.L(cena.Linha) + "cena " + cena.Numero + ": cenario terrestre sem walkablePoly declarado (declare o poligono no .cenario.json da camada base, ou chao: aereo na cena se for ceu/aereo)";
                     ep.Avisos.Add("AVISO " + msg);
                     ep.ErrosEstritos.Add(msg);
                 }
             }
             if (cena.ChaoTipo == "aereo" && string.IsNullOrEmpty(cena.ChaoMotivo))
-            { string m = "cena " + cena.Numero + ": chao aereo sem justificativa (declare chao: aereo motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
+            { string m = Texto.L(cena.Linha) + "cena " + cena.Numero + ": chao aereo sem justificativa (declare chao: aereo motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
             foreach (var tr in cena.Trilhas)
                 if (tr.SemChao && string.IsNullOrEmpty(tr.SemChaoMotivo))
-                { string m = "cena " + cena.Numero + ": trilha " + tr.Personagem + " noChao false sem motivo (declare noChao: false motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
+                { string m = Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha " + tr.Personagem + " noChao false sem motivo (declare noChao: false motivo <texto>)"; ep.Avisos.Add("AVISO " + m); ep.ErrosEstritos.Add(m); }
             foreach (var tr in cena.Trilhas)
                 if (tr.OlhaPara != null)
                 {
                     bool achou = false;
                     foreach (var outra in cena.Trilhas) if (outra.Personagem == tr.OlhaPara) achou = true;
-                    if (!achou) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " olha pra " + tr.OlhaPara + ", que nao tem trilha na cena");
-                    if (tr.OlhaPara == tr.Personagem) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " olha pra si mesmo");
+                    if (!achou) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " olha pra " + tr.OlhaPara + ", que nao tem trilha na cena");
+                    if (tr.OlhaPara == tr.Personagem) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " olha pra si mesmo");
                 }
             // zoom: sem chave de zoom vale a regra legada (fixo, 120000 divisivel, caminho inteiro).
             // Com chave de zoom, o zoom anima e qualquer inteiro em 500..2000 vale (o da cena vira o
@@ -1880,24 +2041,26 @@ namespace Motor2D
             bool temChaveZoom = false;
             foreach (var ch in cena.CamChaves) if (ch.TemZoom) temChaveZoom = true;
             if (cena.CamZoom < 500 || cena.CamZoom > 2000 || (!temChaveZoom && 120000 % cena.CamZoom != 0))
-                ep.Erros.Add("cena " + cena.Numero + ": zoom invalido (500..2000" + (temChaveZoom ? "" : " e 120000 divisivel") + ")");
+                ep.Erros.Add(Texto.L(cena.LinhaZoom > 0 ? cena.LinhaZoom : cena.Linha) + "cena " + cena.Numero + ": zoom invalido (500..2000" + (temChaveZoom ? "" : " e 120000 divisivel") + ")");
             int ant = -1;
-            foreach (var ch in cena.CamChaves)
+            for (int ciCam = 0; ciCam < cena.CamChaves.Count; ciCam++)
             {
-                if (ch.Quadro <= ant) ep.Erros.Add("cena " + cena.Numero + ": chaves de camera fora de ordem");
+                var ch = cena.CamChaves[ciCam];
+                int linhaCam = ciCam < cena.CamChavesLinhas.Count ? cena.CamChavesLinhas[ciCam] : cena.Linha;
+                if (ch.Quadro <= ant) ep.Erros.Add(Texto.L(linhaCam) + "cena " + cena.Numero + ": chaves de camera fora de ordem");
                 ant = ch.Quadro;
-                if (ch.TemZoom && (ch.Zoom < 500 || ch.Zoom > 2000)) ep.Erros.Add("cena " + cena.Numero + ": zoom de chave fora de 500..2000");
-                if (twos && ch.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": chave de camera em quadro impar (twos)");
+                if (ch.TemZoom && (ch.Zoom < 500 || ch.Zoom > 2000)) ep.Erros.Add(Texto.L(linhaCam) + "cena " + cena.Numero + ": zoom de chave fora de 500..2000");
+                if (twos && ch.Quadro % 2 != 0) ep.Erros.Add(Texto.L(linhaCam) + "cena " + cena.Numero + ": chave de camera em quadro impar (twos)");
                 // easing liberado em twos: twos e amostragem (o desenho segura 2
                 // quadros), nao curva; a camera avalia em ones de qualquer jeito.
             }
             if (cena.CamModo != "travada" && (cena.CamChaves.Count == 0 || cena.CamChaves[0].Quadro != 0))
-                ep.Erros.Add("cena " + cena.Numero + ": camera sem chave no quadro 0");
+                ep.Erros.Add(Texto.L(cena.Linha) + "cena " + cena.Numero + ": camera sem chave no quadro 0");
             foreach (var tr in cena.Trilhas)
             {
                 bool ehObjeto = ep.Objetos.Contains(tr.Personagem) && !ep.Elenco.Contains(tr.Personagem);
-                if (!ep.Elenco.Contains(tr.Personagem) && !ep.Objetos.Contains(tr.Personagem)) ep.Erros.Add("cena " + cena.Numero + ": trilha de nome fora do elenco e dos objetos: " + tr.Personagem);
-                if (tr.Chaves.Count == 0 || tr.Chaves[0].Quadro != 0) ep.Erros.Add("cena " + cena.Numero + ": trilha sem chave no quadro 0 (" + tr.Personagem + ")");
+                if (!ep.Elenco.Contains(tr.Personagem) && !ep.Objetos.Contains(tr.Personagem)) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha de nome fora do elenco e dos objetos: " + tr.Personagem);
+                if (tr.Chaves.Count == 0 || tr.Chaves[0].Quadro != 0) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem chave no quadro 0 (" + tr.Personagem + ")");
                 else
                 {
                     // todo canal precisa nascer no quadro 0, senao o avaliador quebra no render
@@ -1911,27 +2074,27 @@ namespace Motor2D
                         if (ch.TemEscalaY) tEscY = true;
                         if (ch.TemRotacao) tRot = true;
                     }
-                    if (!tPose) ep.Erros.Add("cena " + cena.Numero + ": trilha sem pose no quadro 0 (" + tr.Personagem + ")");
-                    if (!tPos) ep.Erros.Add("cena " + cena.Numero + ": trilha sem posicao no quadro 0 (" + tr.Personagem + ")");
-                    if (!tEscX && !tEscY) ep.Erros.Add("cena " + cena.Numero + ": trilha sem escala no quadro 0 (" + tr.Personagem + ")");
-                    else if (!tEscX) ep.Erros.Add("cena " + cena.Numero + ": trilha sem escala-x no quadro 0 (" + tr.Personagem + ")");
-                    else if (!tEscY) ep.Erros.Add("cena " + cena.Numero + ": trilha sem escala-y no quadro 0 (" + tr.Personagem + ")");
-                    if (!tRot) ep.Erros.Add("cena " + cena.Numero + ": trilha sem rotacao no quadro 0 (" + tr.Personagem + ")");
+                    if (!tPose) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem pose no quadro 0 (" + tr.Personagem + ")");
+                    if (!tPos) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem posicao no quadro 0 (" + tr.Personagem + ")");
+                    if (!tEscX && !tEscY) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem escala no quadro 0 (" + tr.Personagem + ")");
+                    else if (!tEscX) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem escala-x no quadro 0 (" + tr.Personagem + ")");
+                    else if (!tEscY) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem escala-y no quadro 0 (" + tr.Personagem + ")");
+                    if (!tRot) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": trilha sem rotacao no quadro 0 (" + tr.Personagem + ")");
                 }
                 int a2 = -1;
                 foreach (var ch in tr.Chaves)
                 {
-                    if (ch.Quadro <= a2) ep.Erros.Add("cena " + cena.Numero + ": chaves da trilha fora de ordem");
+                    if (ch.Quadro <= a2) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": chaves da trilha fora de ordem");
                     a2 = ch.Quadro;
-                    if (twos && ch.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": chave em quadro impar (twos)");
+                    if (twos && ch.Quadro % 2 != 0) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": chave em quadro impar (twos)");
                     // easing liberado em twos (amostragem no quadro par, curva livre)
-                    if (ch.TemEscalaX && (ch.EscalaX < 2500 || ch.EscalaX > 40000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
-                    if (ch.TemEscalaY && (ch.EscalaY < 2500 || ch.EscalaY > 40000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
+                    if (ch.TemEscalaX && (ch.EscalaX < 2500 || ch.EscalaX > 40000)) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": escala fora de 25..400");
+                    if (ch.TemEscalaY && (ch.EscalaY < 2500 || ch.EscalaY > 40000)) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": escala fora de 25..400");
                     // personagem: pintura inteira em volta do pivo do pe, -15..15 graus.
                     // Objeto: giro livre -360..360. Por dentro, centigraus.
-                    if (ch.TemRotacao && ehObjeto && !ch.Rolando && (ch.Rotacao < -36000 || ch.Rotacao > 36000)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + "; giro sem teto so na macro rolar)");
-                    if (ch.TemRotacao && !ehObjeto && (ch.Rotacao < -1500 || ch.Rotacao > 1500)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de personagem fora de -15..15 (" + tr.Personagem + ")");
-                    if (ch.Pose != null && !ep.Acervo.ContainsKey(ch.Pose)) ep.Erros.Add("cena " + cena.Numero + ": pose ausente no acervo: " + ch.Pose);
+                    if (ch.TemRotacao && ehObjeto && !ch.Rolando && (ch.Rotacao < -36000 || ch.Rotacao > 36000)) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + "; giro sem teto so na macro rolar)");
+                    if (ch.TemRotacao && !ehObjeto && (ch.Rotacao < -1500 || ch.Rotacao > 1500)) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": rotacao de personagem fora de -15..15 (" + tr.Personagem + ")");
+                    if (ch.Pose != null && !ep.Acervo.ContainsKey(ch.Pose)) ep.Erros.Add(Texto.L(ch.Linha > 0 ? ch.Linha : tr.Linha) + "cena " + cena.Numero + ": pose ausente no acervo: " + ch.Pose);
                 }
                 // regra do Fernando: personagem nunca espelhado (faixa/relogio/tatuagem trocam de lado).
                 // canFlip:false declarado no sidecar = ERRO DURO (identidade fixa, ex. Fernando).
@@ -1957,7 +2120,7 @@ namespace Motor2D
                             if (ep.Poses.TryGetValue(ch.Pose, out pi) && pi.CanFlip == 1 && canFlip < 0) canFlip = 1;
                         }
                         if (canFlip == 0)
-                            ep.Erros.Add("cena " + cena.Numero + ": personagem " + tr.Personagem + " espelhado com canFlip:false no sidecar (" + poseCulpada + "); identidade fixa nao espelha - gere a pose olhando pro outro lado");
+                            ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": personagem " + tr.Personagem + " espelhado com canFlip:false no sidecar (" + poseCulpada + "); identidade fixa nao espelha - gere a pose olhando pro outro lado");
                         else if (canFlip < 0)
                             ep.Avisos.Add("AVISO cena " + cena.Numero + ": personagem " + tr.Personagem + " espelhado (regra: personagem nunca espelhado; prop pode)");
                     }
@@ -1969,8 +2132,8 @@ namespace Motor2D
                 {
                     Trilha dono = null;
                     foreach (var outra in cena.Trilhas) if (outra.Personagem == tr.PresoNome) dono = outra;
-                    if (dono == null) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " preso a " + tr.PresoNome + "." + tr.PresoAncora + ", mas " + tr.PresoNome + " nao tem trilha na cena");
-                    else if (dono == tr) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " preso a si mesmo");
+                    if (dono == null) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " preso a " + tr.PresoNome + "." + tr.PresoAncora + ", mas " + tr.PresoNome + " nao tem trilha na cena");
+                    else if (dono == tr) ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " preso a si mesmo");
                     else
                     {
                         var posesDono = new HashSet<string>();
@@ -1979,7 +2142,7 @@ namespace Motor2D
                         {
                             PoseInfo pi;
                             if (ep.Poses.TryGetValue(poseDono, out pi) && !pi.Ancoras.ContainsKey(tr.PresoAncora))
-                                ep.Erros.Add("cena " + cena.Numero + ": ancora " + tr.PresoAncora + " ausente no sidecar da pose " + poseDono + " (declare \"ancoras\": {\"" + tr.PresoAncora + "\": {\"x\":.. ,\"y\":..}})");
+                                ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": ancora " + tr.PresoAncora + " ausente no sidecar da pose " + poseDono + " (declare \"ancoras\": {\"" + tr.PresoAncora + "\": {\"x\":.. ,\"y\":..}})");
                         }
                     }
                 }
@@ -1990,7 +2153,7 @@ namespace Motor2D
                 // 0, opacidade 100) pra o escritor canonico emitir tudo.
                 foreach (var sub in tr.SubPecas)
                 {
-                    string ctxSub = "cena " + cena.Numero + ": subPeca " + sub.Nome + " de " + tr.Personagem;
+                    string ctxSub = Texto.L(sub.Linha > 0 ? sub.Linha : tr.Linha) + "cena " + cena.Numero + ": subPeca " + sub.Nome + " de " + tr.Personagem;
                     if (sub.OscilaCentigraus < 0 || sub.OscilaCentigraus > 300)
                         ep.Erros.Add(ctxSub + " com oscila fora de 0..3 graus (micro-oscilacao)");
                     if (sub.OscilaCiclo < 4)
@@ -2020,15 +2183,15 @@ namespace Motor2D
             }
             foreach (var fa in cena.Falas)
             {
-                if (ep.Objetos.Contains(fa.Personagem) && !ep.Elenco.Contains(fa.Personagem)) ep.Erros.Add("cena " + cena.Numero + ": fala de objeto (objeto nao fala): " + fa.Personagem);
-                else if (!ep.Elenco.Contains(fa.Personagem)) ep.Erros.Add("cena " + cena.Numero + ": fala de pessoa fora do elenco: " + fa.Personagem);
-                if (fa.Marcas.Count == 0) ep.Erros.Add("cena " + cena.Numero + ": fala sem marca de boca");
+                if (ep.Objetos.Contains(fa.Personagem) && !ep.Elenco.Contains(fa.Personagem)) ep.Erros.Add(Texto.L(fa.Linha) + "cena " + cena.Numero + ": fala de objeto (objeto nao fala): " + fa.Personagem);
+                else if (!ep.Elenco.Contains(fa.Personagem)) ep.Erros.Add(Texto.L(fa.Linha) + "cena " + cena.Numero + ": fala de pessoa fora do elenco: " + fa.Personagem);
+                if (fa.Marcas.Count == 0) ep.Erros.Add(Texto.L(fa.Linha) + "cena " + cena.Numero + ": fala sem marca de boca");
                 int a3 = -1; bool temAberta = false, temFechada = false;
                 foreach (var m in fa.Marcas)
                 {
-                    if (m.Quadro <= a3) ep.Erros.Add("cena " + cena.Numero + ": marcas de boca fora de ordem");
+                    if (m.Quadro <= a3) ep.Erros.Add(Texto.L(m.Linha > 0 ? m.Linha : fa.Linha) + "cena " + cena.Numero + ": marcas de boca fora de ordem");
                     a3 = m.Quadro;
-                    if (twos && m.Quadro % 2 != 0) ep.Erros.Add("cena " + cena.Numero + ": marca de boca em quadro impar (twos)");
+                    if (twos && m.Quadro % 2 != 0) ep.Erros.Add(Texto.L(m.Linha > 0 ? m.Linha : fa.Linha) + "cena " + cena.Numero + ": marca de boca em quadro impar (twos)");
                     if (m.Aberta) temAberta = true; else temFechada = true;
                 }
                 if (temAberta && !ep.Acervo.ContainsKey(fa.Personagem + ":boca-aberta") && !TemVarianteBoca(ep, fa.Personagem, "+boca-aberta"))
@@ -2092,9 +2255,25 @@ namespace Motor2D
                             minX -= meia; maxX += meia; minY -= meia; maxY += meia;
                         }
                     }
-                    if (minX < 0 || minY < 0 || maxX > b.W - 1 || maxY > b.H - 1)
+                    // area-borda (opt-in): a pegada que passa da borda da camada
+                    // repete o pixel da borda no render, entao fundo do tamanho
+                    // exato do quadro passa; a JANELA (em coordenadas de borda
+                    // de pixel) continua tendo de caber no bitmap - camera de
+                    // verdade fora do cenario segue recusada. "area" puro nao
+                    // muda: segue exigindo a margem da pegada.
+                    bool foraJanela;
+                    if (cena.Amostragem == "area-borda")
                     {
-                        ep.Erros.Add("cena " + cena.Numero + ": janela da camera sai do bitmap da camada " + cam.Nome + " no quadro " + f);
+                        foraJanela = qx0 < 0 || qy0 < 0
+                            || qx0 + ep.QuadroW * 1000.0 / zoom > b.W + 1e-9
+                            || qy0 + ep.QuadroH * 1000.0 / zoom > b.H + 1e-9;
+                        minX = Math.Max(0, minX); minY = Math.Max(0, minY);
+                        maxX = Math.Min(b.W - 1, maxX); maxY = Math.Min(b.H - 1, maxY);
+                    }
+                    else foraJanela = minX < 0 || minY < 0 || maxX > b.W - 1 || maxY > b.H - 1;
+                    if (foraJanela)
+                    {
+                        ep.Erros.Add(Texto.L(cam.Linha) + "cena " + cena.Numero + ": janela da camera sai do bitmap da camada " + cam.Nome + " no quadro " + f);
                         f = cena.Duracao; break;
                     }
                     if (!alfaAcusado && cam == camadaBase && integralAlfa != null)
@@ -2132,6 +2311,7 @@ namespace Motor2D
                                         int qx = suave ? Compositor.ColunaSuaveQ(camada.Item2, mx, zoom) : camada.Item2 + mx * 1000 / zoom;
                                         int qy = suave ? Compositor.ColunaSuaveQ(camada.Item3, my, zoom) : camada.Item3 + my * 1000 / zoom;
                                         if (camada.Item4) qx = bc.W - 1 - qx;
+                                        if (cena.Amostragem == "area-borda") { qx = Math.Max(0, Math.Min(bc.W - 1, qx)); qy = Math.Max(0, Math.Min(bc.H - 1, qy)); }
                                         if (qx < 0 || qx >= bc.W || qy < 0 || qy >= bc.H) continue;
                                         if (bc.Px[(qy * bc.W + qx) * 4 + 3] >= 255) { coberto = true; break; }
                                     }
@@ -2140,7 +2320,7 @@ namespace Motor2D
                             }
                             if (descoberto)
                             {
-                                ep.Erros.Add("cena " + cena.Numero + ": fundo descoberto dentro da janela da camera no quadro " + f + " (camada base " + cam.Nome + " com " + naJanela + "px de alfa<255 no retangulo da janela e nenhuma camada de fundo cobre o ponto; vira preto no MP4)");
+                                ep.Erros.Add(Texto.L(camadaBase != null ? camadaBase.Linha : cena.Linha) + "cena " + cena.Numero + ": fundo descoberto dentro da janela da camera no quadro " + f + " (camada base " + cam.Nome + " com " + naJanela + "px de alfa<255 no retangulo da janela e nenhuma camada de fundo cobre o ponto; vira preto no MP4)");
                                 alfaAcusado = true;
                             }
                         }
@@ -2450,20 +2630,24 @@ namespace Motor2D
         // Bilinear com alfa pre-multiplicado e pesos em ponto fixo (1/256 por eixo).
         // Vizinho fora do bitmap conta como transparente. Depois da fracao quantizada,
         // so aritmetica inteira: mesmo resultado em qualquer plataforma.
-        static void AmostraSuave(Bitmap src, int i0, int j0, int fx, int fy, out byte r, out byte g, out byte b, out byte a)
+        // clampBorda (so area-borda, so camada): vizinho fora do bitmap
+        // repete o pixel da borda em vez de contar transparente.
+        static void AmostraSuave(Bitmap src, int i0, int j0, int fx, int fy, out byte r, out byte g, out byte b, out byte a, bool clampBorda = false)
         {
             int wx0 = 256 - fx, wy0 = 256 - fy;
             long pr = 0, pg = 0, pb = 0, pa = 0;
             for (int dj = 0; dj <= 1; dj++)
             {
                 int sy = j0 + dj;
-                if (sy < 0 || sy >= src.H) continue;
+                if (clampBorda) sy = Math.Max(0, Math.Min(src.H - 1, sy));
+                else if (sy < 0 || sy >= src.H) continue;
                 int wy = dj == 0 ? wy0 : fy;
                 if (wy == 0) continue;
                 for (int di = 0; di <= 1; di++)
                 {
                     int sx = i0 + di;
-                    if (sx < 0 || sx >= src.W) continue;
+                    if (clampBorda) sx = Math.Max(0, Math.Min(src.W - 1, sx));
+                    else if (sx < 0 || sx >= src.W) continue;
                     int w = (di == 0 ? wx0 : fx) * wy;
                     if (w == 0) continue;
                     int si = (sy * src.W + sx) * 4;
@@ -2570,17 +2754,26 @@ namespace Motor2D
         // saida na fonte (reducao sem serrilhado nem fervilhar). Pegada <= 1
         // cai no bilinear suave, que ja e a media certa ali.
         static void AmostraArea(Bitmap src, double cx, double cy, double meiaX, double meiaY,
-            out byte r, out byte g, out byte b, out byte a)
+            out byte r, out byte g, out byte b, out byte a, bool clampBorda = false)
         {
-            int x0 = Math.Max(0, (int)Math.Floor(cx - meiaX)), x1 = Math.Min(src.W - 1, (int)Math.Ceiling(cx + meiaX));
-            int y0 = Math.Max(0, (int)Math.Floor(cy - meiaY)), y1 = Math.Min(src.H - 1, (int)Math.Ceiling(cy + meiaY));
+            int x0 = (int)Math.Floor(cx - meiaX), x1 = (int)Math.Ceiling(cx + meiaX);
+            int y0 = (int)Math.Floor(cy - meiaY), y1 = (int)Math.Ceiling(cy + meiaY);
+            if (!clampBorda)
+            {
+                x0 = Math.Max(0, x0); x1 = Math.Min(src.W - 1, x1);
+                y0 = Math.Max(0, y0); y1 = Math.Min(src.H - 1, y1);
+            }
             if (x1 < x0 || y1 < y0) { r = 0; g = 0; b = 0; a = 0; return; }
             int passoX = Math.Max(1, (x1 - x0 + 1) / 32), passoY = Math.Max(1, (y1 - y0 + 1) / 32);
             long pr = 0, pg = 0, pb = 0, pa = 0, n = 0;
             for (int y = y0; y <= y1; y += passoY)
                 for (int x = x0; x <= x1; x += passoX)
                 {
-                    int si = (y * src.W + x) * 4;
+                    // clampBorda: indice fora repete o pixel da borda (e conta
+                    // na media); sem clamp, x/y ja vem truncados como antes
+                    int sx = clampBorda ? Math.Max(0, Math.Min(src.W - 1, x)) : x;
+                    int sy = clampBorda ? Math.Max(0, Math.Min(src.H - 1, y)) : y;
+                    int si = (sy * src.W + sx) * 4;
                     int sa = src.Px[si + 3];
                     pa += sa; pr += (long)src.Px[si] * sa; pg += (long)src.Px[si + 1] * sa; pb += (long)src.Px[si + 2] * sa;
                     n++;
@@ -2598,11 +2791,12 @@ namespace Motor2D
             var bmp = new Bitmap(outW, outH);
             int camX = Avaliador.CamX(cena, f), camY = Avaliador.CamY(cena, f);
             int zoom = Avaliador.ZoomEm(cena, f);
-            int amostragem = cena.Amostragem == "suave" ? 1 : cena.Amostragem == "area" ? 2 : 0;
+            int amostragem = cena.Amostragem == "suave" ? 1 : (cena.Amostragem == "area" || cena.Amostragem == "area-borda") ? 2 : 0;
+            bool clampBorda = cena.Amostragem == "area-borda"; // so camadas; personagem segue area puro
             // Caminho inteiro legado: vizinho + zoom divisor de 120000 renderiza bit a bit como
             // antes da Fase 1 (k inteiro). Fora disso, formulas gerais pelo zoom.
             int kInteiro = (amostragem == 0 && 120000 % zoom == 0) ? 120000 / zoom : 0;
-            foreach (var cam in cena.Camadas) if (!cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH);
+            foreach (var cam in cena.Camadas) if (!cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH, 1000, 1000, 1000, clampBorda);
             // mascara de janela noturna: escurece/azula so o vao declarado,
             // antes dos atores (quem passa na frente da janela nao tinge)
             AplicaJanelasNoite(ep, cena, bmp, camX, camY, zoom, outW, outH, false);
@@ -2659,7 +2853,7 @@ namespace Motor2D
                     DesenhaTrilha(ep, cena, bmp, tr, f, twos, camX, camY, zoom, kInteiro, amostragem, outW, outH, false);
             if (cena.PartQtd > 0) DesenhaParticulas(ep, cena, bmp, f, outW, outH);
             int tcR, tcG, tcB; FatoresTint(cena.TintCenaR, cena.TintCenaG, cena.TintCenaB, cena.TintCenaForca, out tcR, out tcG, out tcB);
-            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH, tcR, tcG, tcB);
+            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH, tcR, tcG, tcB, clampBorda);
             AplicaJanelasNoite(ep, cena, bmp, camX, camY, zoom, outW, outH, true);
             if (cena.Vinheta > 0) AplicaVinheta(bmp, cena.Vinheta);
             return bmp;
@@ -2862,7 +3056,7 @@ namespace Motor2D
                 }
             }
         }
-        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, int amostragem, int outW, int outH, int tcR = 1000, int tcG = 1000, int tcB = 1000)
+        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, int amostragem, int outW, int outH, int tcR = 1000, int tcG = 1000, int tcB = 1000, bool clampBorda = false)
         {
             string abs = Path.Combine(ep.Diretorio, cam.Caminho.Replace('/', Path.DirectorySeparatorChar));
             Bitmap src;
@@ -2918,9 +3112,9 @@ namespace Motor2D
                         {
                             int i0, fx, j0, fy;
                             Frac256(cx, out i0, out fx); Frac256(cy, out j0, out fy);
-                            AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
+                            AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a, clampBorda);
                         }
-                        else AmostraArea(src, cx, cy, passoX / 2, passoY / 2, out r, out g, out b, out a);
+                        else AmostraArea(src, cx, cy, passoX / 2, passoY / 2, out r, out g, out b, out a, clampBorda);
                         dst.OverAmostra(u, v, (byte)(r * tcR / 1000), (byte)(g * tcG / 1000), (byte)(b * tcB / 1000), a);
                     }
                 }
@@ -3540,6 +3734,11 @@ namespace Motor2D
                     string abs = Path.Combine(ep.Diretorio, rel.Replace('/', Path.DirectorySeparatorChar));
                     if (File.Exists(abs)) Add(File.ReadAllBytes(abs));
                 }
+                foreach (var cue in ep.CuesAudio)
+                {
+                    string abs = Path.Combine(ep.Diretorio, cue.Arquivo.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(abs)) Add(File.ReadAllBytes(abs));
+                }
                 foreach (string person in ep.Elenco)
                 {
                     string abs = Path.Combine(ep.Diretorio, "personagens", person, person + ".poses.json");
@@ -3587,6 +3786,41 @@ namespace Motor2D
             }
             return n;
         }
+        // tempo ASS h:mm:ss.cc a partir de quadros (centissegundo arredondado)
+        public static string TempoAss(int quadros, int fps)
+        {
+            long cs = (long)Math.Round(quadros * 100.0 / fps);
+            long h = cs / 360000, m = cs % 360000 / 6000, seg = cs % 6000 / 100, c = cs % 100;
+            return h + ":" + m.ToString("D2") + ":" + seg.ToString("D2") + "." + c.ToString("D2");
+        }
+        // legenda.ass do roteiro: estilo unico, texto escapado ({ } nao viram
+        // override), \n do roteiro vira quebra \N. Ordem por inicio global.
+        public static string GerarAss(Episodio ep, int largura, int altura)
+        {
+            var legs = new List<Legenda>(ep.Legendas);
+            legs.Sort((a, b) => Carregador.InicioGlobal(ep, a).CompareTo(Carregador.InicioGlobal(ep, b)));
+            var sb = new StringBuilder();
+            sb.AppendLine("[Script Info]");
+            sb.AppendLine("Title: Motor 2D");
+            sb.AppendLine("ScriptType: v4.00+");
+            sb.AppendLine("PlayResX: " + largura);
+            sb.AppendLine("PlayResY: " + altura);
+            sb.AppendLine("WrapStyle: 0");
+            sb.AppendLine();
+            sb.AppendLine("[V4+ Styles]");
+            sb.AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
+            int fonte = Math.Max(24, altura * 45 / 1000), margemV = Math.Max(30, altura * 6 / 100);
+            sb.AppendLine("Style: Padrao,Arial," + fonte + ",&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,60,60," + margemV + ",1");
+            sb.AppendLine();
+            sb.AppendLine("[Events]");
+            sb.AppendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
+            foreach (var leg in legs)
+            {
+                string texto = leg.Texto.Replace("\\n", "\u0001").Replace("{", "\\{").Replace("}", "\\}").Replace("\u0001", "\\N");
+                sb.AppendLine("Dialogue: 0," + TempoAss(Carregador.InicioGlobal(ep, leg), ep.Fps) + "," + TempoAss(Carregador.FimGlobal(ep, leg), ep.Fps) + ",Padrao,,0,0,0,," + texto);
+            }
+            return sb.ToString();
+        }
         // retorno: 0 ok, 2 conferencia, 3 interrompido sem --retomar, 4 encode
         public static int Executar(string caminhoMd, string saida, int largura, int altura, bool retomar, int atrasoMs, int crf, bool semLimiteCpu = false, int paralelismo = 0)
         {
@@ -3606,7 +3840,8 @@ namespace Motor2D
             Directory.CreateDirectory(dirQuadros);
             var anterior = LerEstado(saida);
             int comecarDe = 0;
-            if (anterior != null && anterior.estado == "aguardando_revisao" && anterior.versaoMotor == MotorInfo.Versao && anterior.hash == hash && anterior.largura == largura && anterior.altura == altura && anterior.crf == crf && File.Exists(Path.Combine(saida, "cena.mp4")))
+            if (anterior != null && anterior.estado == "aguardando_revisao" && anterior.versaoMotor == MotorInfo.Versao && anterior.hash == hash && anterior.largura == largura && anterior.altura == altura && anterior.crf == crf && File.Exists(Path.Combine(saida, "cena.mp4"))
+                && (ep.Legendas.Count == 0 || File.Exists(Path.Combine(saida, "legenda.ass"))))
             {
                 Console.WriteLine("JA_PRONTO: take completo com o mesmo hash (motor " + MotorInfo.Versao + ")");
                 return 0;
@@ -3675,18 +3910,56 @@ namespace Motor2D
             // CRF 0 = take sem perda de verdade: H.264 RGB (libx264rgb), sem conversao pra YUV e sem
             // subamostragem de croma. Em yuv420p nem o CRF 0 devolve o pixel original (medido: 0/48),
             // e o criterio 9 da prova exige o quadro decodificado igual ao PNG.
+            // Audio/legenda opt-in: sem declarar nada, o comando e o de sempre
+            // (MP4 mudo, sem legenda). Declarado: mix ffmpeg no tempo do
+            // roteiro (adelay+volume+amix, AAC) e legenda.ass ao lado do MP4
+            // + stream mov_text embutido (selecionavel; nao queima pixel).
+            bool temAudio = ep.CuesAudio.Count > 0, temLegenda = ep.Legendas.Count > 0;
+            string assPath = Path.Combine(saida, "legenda.ass");
+            if (temLegenda) File.WriteAllText(assPath, GerarAss(ep, largura, altura), new UTF8Encoding(false));
+            string entradas = "-framerate " + ep.Fps + " -start_number 1 -i \"" + Path.Combine(dirQuadros, "%06d.png") + "\"";
+            foreach (var cue in ep.CuesAudio)
+                entradas += " -i \"" + Path.Combine(ep.Diretorio, cue.Arquivo.Replace('/', Path.DirectorySeparatorChar)) + "\"";
+            if (temLegenda) entradas += " -i \"" + assPath + "\"";
+            string filtro = "", mapas = "";
+            if (temAudio)
+            {
+                var fb = new StringBuilder();
+                if (crf != 0) fb.Append("[0:v]scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p[vout];");
+                for (int i = 0; i < ep.CuesAudio.Count; i++)
+                {
+                    var cue = ep.CuesAudio[i];
+                    int atrasoCueMs = (int)Math.Round(Carregador.InicioGlobal(ep, cue) * 1000.0 / ep.Fps);
+                    fb.Append("[").Append(i + 1).Append(":a]adelay=").Append(atrasoCueMs).Append("|").Append(atrasoCueMs)
+                      .Append(",volume=").Append(cue.Volume / 100).Append(".").Append((cue.Volume % 100).ToString("D2"))
+                      .Append("[a").Append(i).Append("];");
+                }
+                for (int i = 0; i < ep.CuesAudio.Count; i++) fb.Append("[a").Append(i).Append("]");
+                long durMs = (long)Math.Round(plano.Count * 1000.0 / ep.Fps);
+                fb.Append("amix=inputs=").Append(ep.CuesAudio.Count).Append(":duration=longest:normalize=0,apad,atrim=0:")
+                  .Append(durMs / 1000).Append(".").Append((durMs % 1000).ToString("D3")).Append(",asetpts=PTS-STARTPTS[aout]");
+                filtro = " -filter_complex \"" + fb + "\"";
+                mapas = (crf != 0 ? " -map \"[vout]\"" : " -map 0:v") + " -map \"[aout]\" -c:a aac -b:a 192k";
+            }
+            if (temLegenda)
+            {
+                if (!temAudio) mapas = " -map 0:v -an";
+                mapas += " -map " + (1 + ep.CuesAudio.Count) + ":s -c:s mov_text -metadata:s:s:0 language=por";
+            }
             string args;
             if (crf == 0)
-                args = "-hide_banner -loglevel error -framerate " + ep.Fps + " -start_number 1 -i \"" + Path.Combine(dirQuadros, "%06d.png") + "\" -frames:v " + plano.Count +
-                    " -c:v libx264rgb -preset veryfast -crf 0 -an -threads 4 -g 48 -movflags +faststart -f mp4 \"" + mp4Parcial + "\"";
+                args = "-hide_banner -loglevel error " + entradas + " -frames:v " + plano.Count + filtro + mapas +
+                    " -c:v libx264rgb -preset veryfast -crf 0" + (temAudio || temLegenda ? "" : " -an") + " -threads 4 -g 48 -movflags +faststart -f mp4 \"" + mp4Parcial + "\"";
             else
-                args = "-hide_banner -loglevel error -framerate " + ep.Fps + " -start_number 1 -i \"" + Path.Combine(dirQuadros, "%06d.png") + "\" -frames:v " + plano.Count +
-                    " -vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p -c:v libx264 -preset veryfast -crf " + crf + " -pix_fmt yuv420p -profile:v high -level 4.1 -an -threads 4 -g 48 -movflags +faststart" +
+                args = "-hide_banner -loglevel error " + entradas + " -frames:v " + plano.Count + filtro + mapas +
+                    (temAudio ? "" : " -vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p") +
+                    " -c:v libx264 -preset veryfast -crf " + crf + " -pix_fmt yuv420p -profile:v high -level 4.1" + (temAudio || temLegenda ? "" : " -an") + " -threads 4 -g 48 -movflags +faststart" +
                     " -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv -f mp4 \"" + mp4Parcial + "\"";
             string saidaFf;
             int cod = Ferramentas.Rodar(ffmpeg, args, out saidaFf);
             if (cod != 0) { Console.WriteLine("ERRO ffmpeg: " + saidaFf); return 4; }
-            // ffprobe: confere dimensoes, fps, quadros e ausencia de audio
+            // ffprobe: dimensoes, fps, quadros e streams declarados (sem
+            // declarar: 0 audio, 0 legenda, como sempre)
             string argsP = "-v error -count_frames -show_entries stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json \"" + mp4Parcial + "\"";
             string saidaP;
             cod = Ferramentas.Rodar(ffprobe, argsP, out saidaP);
@@ -3695,11 +3968,12 @@ namespace Motor2D
             {
                 using (var doc = JsonDocument.Parse(saidaP))
                 {
-                    int videos = 0, audios = 0;
+                    int videos = 0, audios = 0, legendas = 0;
                     foreach (var st in doc.RootElement.GetProperty("streams").EnumerateArray())
                     {
                         string tipo = st.GetProperty("codec_type").GetString();
                         if (tipo == "audio") audios++;
+                        if (tipo == "subtitle") legendas++;
                         if (tipo == "video")
                         {
                             videos++;
@@ -3711,7 +3985,8 @@ namespace Motor2D
                             if (nq != plano.Count) { Console.WriteLine("ERRO ffprobe: quadros " + nq + " != " + plano.Count); return 4; }
                         }
                     }
-                    if (videos != 1 || audios != 0) { Console.WriteLine("ERRO ffprobe: videos=" + videos + " audios=" + audios); return 4; }
+                    int audiosEsp = ep.CuesAudio.Count > 0 ? 1 : 0, legendasEsp = ep.Legendas.Count > 0 ? 1 : 0;
+                    if (videos != 1 || audios != audiosEsp || legendas != legendasEsp) { Console.WriteLine("ERRO ffprobe: videos=" + videos + " audios=" + audios + "/" + audiosEsp + " legendas=" + legendas + "/" + legendasEsp); return 4; }
                 }
             }
             catch (Exception ex) { Console.WriteLine("ERRO ffprobe (leitura): " + ex.Message + " | " + saidaP); return 4; }
@@ -3720,7 +3995,9 @@ namespace Motor2D
             File.Move(mp4Parcial, mp4Final);
             estado.estado = "aguardando_revisao";
             SalvarEstado(saida, estado);
-            Console.WriteLine("RENDER_OK quadros=" + plano.Count + " mp4=" + mp4Final);
+            Console.WriteLine("RENDER_OK quadros=" + plano.Count + " mp4=" + mp4Final
+                + (ep.CuesAudio.Count > 0 ? " audio=" + ep.CuesAudio.Count + "cue(s)" : "")
+                + (ep.Legendas.Count > 0 ? " legenda=" + Path.Combine(saida, "legenda.ass") : ""));
             return 0;
         }
     }
@@ -3755,16 +4032,16 @@ namespace Motor2D
             macros.Sort((a, b) => a.Inicio.CompareTo(b.Inicio));
             for (int i = 0; i + 1 < macros.Count; i++)
                 if (macros[i + 1].Inicio < macros[i].Fim)
-                    ep.Erros.Add("cena " + cena.Numero + ": macros sobrepostas na trilha de " + tr.Personagem);
+                    ep.Erros.Add(Texto.L(macros[i + 1].Linha > 0 ? macros[i + 1].Linha : tr.Linha) + "cena " + cena.Numero + ": macros sobrepostas na trilha de " + tr.Personagem);
             // trocas coladas brigam pelo assentamento (janela de 0,5s): erro claro
             int janelaTroca = Math.Max(2, ep.Fps / 2);
             var trocas = macros.FindAll(m => m.Tipo == "troca");
             for (int i = 1; i < trocas.Count; i++)
                 if (trocas[i].Inicio - trocas[i - 1].Inicio < janelaTroca)
-                    ep.Erros.Add("cena " + cena.Numero + ": trocas de pose coladas na trilha de " + tr.Personagem + " (" + trocas[i - 1].Inicio + "q e " + trocas[i].Inicio + "q; minimo " + janelaTroca + "q entre elas)");
+                    ep.Erros.Add(Texto.L(trocas[i].Linha > 0 ? trocas[i].Linha : tr.Linha) + "cena " + cena.Numero + ": trocas de pose coladas na trilha de " + tr.Personagem + " (" + trocas[i - 1].Inicio + "q e " + trocas[i].Inicio + "q; minimo " + janelaTroca + "q entre elas)");
             foreach (var m in macros)
             {
-                string ctx = "cena " + cena.Numero + ": macro " + m.Tipo + " de " + tr.Personagem + " (" + m.Inicio + "q.." + m.Fim + "q)";
+                string ctx = Texto.L(m.Linha > 0 ? m.Linha : tr.Linha) + "cena " + cena.Numero + ": macro " + m.Tipo + " de " + tr.Personagem + " (" + m.Inicio + "q.." + m.Fim + "q)";
                 if (m.Tipo == "troca") { ExpandirTroca(ep, cena, tr, m, ctx); continue; }
                 if (m.Tipo == "rolar") { ExpandirRolar(ep, cena, tr, m, ctx); continue; }
                 if (m.Tipo == "efeito") { ExpandirEfeito(ep, cena, tr, m, ctx); continue; }
@@ -4265,10 +4542,11 @@ namespace Motor2D
     // opt-in mal declarado nao pode falhar em silencio.
     static class Travas
     {
-        static void Acusa(Episodio ep, Cena cena, string msg)
+        static void Acusa(Episodio ep, Cena cena, int linha, string msg)
         {
-            if (cena.TravasEstritas) ep.Erros.Add("cena " + cena.Numero + " [travas estritas]: " + msg);
-            else ep.Avisos.Add("AVISO cena " + cena.Numero + " [trava]: " + msg);
+            string pre = Texto.L(linha > 0 ? linha : cena.Linha);
+            if (cena.TravasEstritas) ep.Erros.Add(pre + "cena " + cena.Numero + " [travas estritas]: " + msg);
+            else ep.Avisos.Add("AVISO " + pre + "cena " + cena.Numero + " [trava]: " + msg);
         }
         // Instancia os itens da locacao como trilhas de mundo, ANTES das
         // trilhas manuais (cenario atras, ator na frente; ordem: pe reordena).
@@ -4279,19 +4557,19 @@ namespace Motor2D
                 if (cena.LocacaoNome == null)
                 {
                     if (cena.UsaLocacao != null)
-                        ep.Erros.Add("cena " + cena.Numero + ": usa: sem locacao: declarada na cena");
+                        ep.Erros.Add(Texto.L(cena.Linha) + "cena " + cena.Numero + ": usa: sem locacao: declarada na cena");
                     continue;
                 }
                 Locacao loc;
                 if (!ep.Locacoes.TryGetValue(cena.LocacaoNome, out loc))
-                { ep.Erros.Add("cena " + cena.Numero + ": locacao nao declarada: " + cena.LocacaoNome); continue; }
+                { ep.Erros.Add(Texto.L(cena.Linha) + "cena " + cena.Numero + ": locacao nao declarada: " + cena.LocacaoNome); continue; }
                 var pedidos = new List<ItemLocacao>();
                 if (cena.UsaLocacao == null) pedidos.AddRange(loc.Itens);
                 else foreach (string nomeItem in cena.UsaLocacao)
                 {
                     ItemLocacao achado = null;
                     foreach (var item in loc.Itens) if (item.Nome == nomeItem) achado = item;
-                    if (achado == null) ep.Erros.Add("cena " + cena.Numero + ": usa: " + nomeItem + " nao existe na locacao " + loc.Nome);
+                    if (achado == null) ep.Erros.Add(Texto.L(cena.Linha) + "cena " + cena.Numero + ": usa: " + nomeItem + " nao existe na locacao " + loc.Nome);
                     else pedidos.Add(achado);
                 }
                 var geradas = new List<Trilha>();
@@ -4302,7 +4580,7 @@ namespace Motor2D
                     if (manual != null)
                     {
                         if (cena.TravasEstritas)
-                            ep.Erros.Add("cena " + cena.Numero + " [travas estritas]: trilha manual " + item.Nome +
+                            ep.Erros.Add(Texto.L(manual.Linha) + "cena " + cena.Numero + " [travas estritas]: trilha manual " + item.Nome +
                                 " redeclarada sobre item da locacao " + loc.Nome + " (o item ja nasce na posicao de mundo; tire a trilha manual ou o usa:)");
                         else
                             ep.Avisos.Add("AVISO cena " + cena.Numero + ": trilha manual " + item.Nome +
@@ -4337,7 +4615,7 @@ namespace Motor2D
                         if (ep.Poses.TryGetValue(item.Pose, out baseInfo) && baseInfo.Ancoras.TryGetValue("pavio", out pavio))
                         { dx = pavio[0] - baseInfo.PivoX; dy = pavio[1] - baseInfo.PivoY; }
                         else
-                            ep.Erros.Add("cena " + cena.Numero + ": item " + item.Nome + " com chama mas pose " + item.Pose +
+                            ep.Erros.Add(Texto.L(item.Linha) + "cena " + cena.Numero + ": item " + item.Nome + " com chama mas pose " + item.Pose +
                                 " sem socket pavio no sidecar (declare \"sockets\": {\"pavio\": {\"x\":.. ,\"y\":..}})");
                         var sub = new SubPeca { Nome = "chama", OscilaCentigraus = 35, OscilaCiclo = 18 };
                         int acende = cena.AcendeCena.TryGetValue(item.Nome, out int acCena) ? Math.Max(0, acCena) : Math.Max(0, item.ChamaAcende);
@@ -4380,10 +4658,10 @@ namespace Motor2D
                 {
                     if (tr.AlvoDono == null) continue;
                     if (tr.AlvoDono == tr.Personagem)
-                    { ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " com alvo em si mesmo (circular); alvo e socket de OUTRA trilha"); continue; }
+                    { ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " com alvo em si mesmo (circular); alvo e socket de OUTRA trilha"); continue; }
                     foreach (var ch in tr.Chaves)
                         if (ch.TemPos && (ch.X != 0 || ch.Y != 0))
-                            Acusa(ep, cena, tr.Personagem + " com alvo " + RefTexto(tr.AlvoDono, tr.AlvoPose, tr.AlvoSocket) +
+                            Acusa(ep, cena, tr.Linha, tr.Personagem + " com alvo " + RefTexto(tr.AlvoDono, tr.AlvoPose, tr.AlvoSocket) +
                                 " mas marco " + ch.Quadro + "q em " + ch.X + " " + ch.Y + " (x,y chutado; com alvo o em e 0 0, a posicao e o socket)");
                 }
         }
@@ -4398,11 +4676,11 @@ namespace Motor2D
         }
         // Referencia de socket valida: dono tem trilha na cena e toda pose
         // que ele usa (ou a pose fixa) declara o socket no sidecar.
-        static void ValidaRefSocket(Episodio ep, Cena cena, string quem, string donoNome, string poseFixa, string socket)
+        static void ValidaRefSocket(Episodio ep, Cena cena, string quem, string donoNome, string poseFixa, string socket, int linha = 0)
         {
             Trilha dono = TrilhaDe(cena, donoNome);
             if (dono == null)
-            { ep.Erros.Add("cena " + cena.Numero + ": " + quem + " aponta pra " + RefTexto(donoNome, poseFixa, socket) + ", mas " + donoNome + " nao tem trilha na cena"); return; }
+            { ep.Erros.Add(Texto.L(linha > 0 ? linha : cena.Linha) + "cena " + cena.Numero + ": " + quem + " aponta pra " + RefTexto(donoNome, poseFixa, socket) + ", mas " + donoNome + " nao tem trilha na cena"); return; }
             var poses = new HashSet<string>();
             if (poseFixa != null) poses.Add(donoNome + ":" + poseFixa);
             else foreach (var ch in dono.Chaves) if (ch.Pose != null) poses.Add(ch.Pose);
@@ -4410,9 +4688,9 @@ namespace Motor2D
             {
                 PoseInfo pi;
                 if (!ep.Poses.TryGetValue(poseNome, out pi))
-                { ep.Erros.Add("cena " + cena.Numero + ": " + quem + " aponta pra pose fora do acervo: " + poseNome); continue; }
+                { ep.Erros.Add(Texto.L(linha > 0 ? linha : cena.Linha) + "cena " + cena.Numero + ": " + quem + " aponta pra pose fora do acervo: " + poseNome); continue; }
                 if (!pi.Ancoras.ContainsKey(socket))
-                    ep.Erros.Add("cena " + cena.Numero + ": socket " + socket + " ausente no sidecar da pose " + poseNome +
+                    ep.Erros.Add(Texto.L(linha > 0 ? linha : cena.Linha) + "cena " + cena.Numero + ": socket " + socket + " ausente no sidecar da pose " + poseNome +
                         " (declare \"sockets\": {\"" + socket + "\": {\"x\":.. ,\"y\":..}})");
             }
         }
@@ -4430,32 +4708,32 @@ namespace Motor2D
             {
                 bool ehObjeto = ep.Objetos.Contains(tr.Personagem) && !ep.Elenco.Contains(tr.Personagem);
                 // referencias declaradas tem de existir (erro sempre)
-                if (tr.AlvoDono != null) ValidaRefSocket(ep, cena, tr.Personagem + " alvo", tr.AlvoDono, tr.AlvoPose, tr.AlvoSocket);
-                if (tr.TemHalo && tr.HaloAlvoDono != null) ValidaRefSocket(ep, cena, tr.Personagem + " halo", tr.HaloAlvoDono, tr.HaloAlvoPose, tr.HaloAlvoSocket);
+                if (tr.AlvoDono != null) ValidaRefSocket(ep, cena, tr.Personagem + " alvo", tr.AlvoDono, tr.AlvoPose, tr.AlvoSocket, tr.Linha);
+                if (tr.TemHalo && tr.HaloAlvoDono != null) ValidaRefSocket(ep, cena, tr.Personagem + " halo", tr.HaloAlvoDono, tr.HaloAlvoPose, tr.HaloAlvoSocket, tr.Linha);
                 if (tr.SuporteTipo == "ator")
                 {
                     string dono, pose, socket;
-                    try { CarregadorParseAlvo(tr.SuporteRef, out dono, out pose, out socket); ValidaRefSocket(ep, cena, tr.Personagem + " suporte", dono, null, socket); }
-                    catch (Exception ex) { ep.Erros.Add("cena " + cena.Numero + ": suporte de " + tr.Personagem + " invalido: " + ex.Message); }
+                    try { CarregadorParseAlvo(tr.SuporteRef, out dono, out pose, out socket); ValidaRefSocket(ep, cena, tr.Personagem + " suporte", dono, null, socket, tr.Linha); }
+                    catch (Exception ex) { ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": suporte de " + tr.Personagem + " invalido: " + ex.Message); }
                 }
                 if (tr.SuporteTipo == "movel")
                 {
                     if (loc == null)
-                        ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " com suporte movel:" + tr.SuporteRef + " mas a cena nao declara locacao (o movel mora na locacao)");
+                        ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " com suporte movel:" + tr.SuporteRef + " mas a cena nao declara locacao (o movel mora na locacao)");
                     else if (!loc.Moveis.ContainsKey(tr.SuporteRef))
-                        ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " com suporte movel:" + tr.SuporteRef + " que nao existe na locacao " + loc.Nome);
+                        ep.Erros.Add(Texto.L(tr.Linha) + "cena " + cena.Numero + ": " + tr.Personagem + " com suporte movel:" + tr.SuporteRef + " que nao existe na locacao " + loc.Nome);
                 }
                 // luminoso/efeito sem alvo: VFX solto no quadro
                 bool temEfeito = tr.MacrosExpandidos.Contains("efeito");
                 foreach (var m in tr.Macros) if (m.Tipo == "efeito") temEfeito = true;
                 if ((tr.Luminoso || temEfeito) && tr.AlvoDono == null)
-                    Acusa(ep, cena, tr.Personagem + (tr.Luminoso ? " luminoso" : " com efeito") +
+                    Acusa(ep, cena, tr.Linha, tr.Personagem + (tr.Luminoso ? " luminoso" : " com efeito") +
                         " sem alvo: declare alvo: dono.socket (brilho/puff nasce no socket, nao em x,y chutado)");
                 // suporte/sangria: so objeto (ator se sustenta; luminoso e
                 // luz, o alvo e o suporte dela; preso/alvo tambem sustentam)
                 bool sustentado = tr.SuporteTipo != null || tr.SangriaBorda || tr.PresoNome != null || tr.AlvoDono != null;
                 if (ehObjeto && !tr.Luminoso && !sustentado)
-                    Acusa(ep, cena, "objeto " + tr.Personagem + " sem suporte nem sangriaBorda (flutuando): declare suporte: chao|movel:<id>|ator:<nome>.<socket> ou sangriaBorda: true");
+                    Acusa(ep, cena, tr.Linha, "objeto " + tr.Personagem + " sem suporte nem sangriaBorda (flutuando): declare suporte: chao|movel:<id>|ator:<nome>.<socket> ou sangriaBorda: true");
                 // requerOperador: cabo/ferramenta fora da mao = cabo decepado
                 bool requer = false; string poseRequer = null;
                 foreach (var ch in tr.Chaves)
@@ -4464,7 +4742,7 @@ namespace Motor2D
                     if (ch.Pose != null && ep.Poses.TryGetValue(ch.Pose, out pi) && pi.RequerOperador) { requer = true; poseRequer = ch.Pose; }
                 }
                 if (requer && tr.SuporteTipo != "ator" && !tr.SangriaBorda && tr.PresoNome == null)
-                    Acusa(ep, cena, tr.Personagem + " (" + poseRequer + ") tem requerOperador no sidecar mas a trilha nao declara suporte: ator:<nome>.<socket> nem sangriaBorda: true (cabo decepado flutuando)");
+                    Acusa(ep, cena, tr.Linha, tr.Personagem + " (" + poseRequer + ") tem requerOperador no sidecar mas a trilha nao declara suporte: ator:<nome>.<socket> nem sangriaBorda: true (cabo decepado flutuando)");
                 // geometria: sangria atravessa borda em todo quadro amostrado;
                 // suporte movel mantem o pivo sobre o topo dentro da tolerancia
                 if (tr.SangriaBorda) ConfereSangria(ep, cena, tr, twos);
@@ -4523,7 +4801,7 @@ namespace Motor2D
                 bool atravessa = tx0 < 0 || tx1 > ep.QuadroW || ty0 < 0 || ty1 > ep.QuadroH;
                 if (!atravessa)
                 {
-                    Acusa(ep, cena, tr.Personagem + " declara sangriaBorda: true mas no quadro " + f +
+                    Acusa(ep, cena, tr.Linha, tr.Personagem + " declara sangriaBorda: true mas no quadro " + f +
                         "q a caixa esta inteira dentro do quadro (" + (int)tx0 + "," + (int)ty0 + ")-(" + (int)tx1 + "," + (int)ty1 +
                         "); sangria tem de atravessar alguma borda em todo quadro");
                     return;
@@ -4543,7 +4821,7 @@ namespace Motor2D
                 if (d > pior) { pior = d; quadroPior = f; piorX = x; piorY = y + alt; }
             }
             if (quadroPior >= 0 && pior > tr.SuporteTol)
-                Acusa(ep, cena, tr.Personagem + " com suporte movel:" + tr.SuporteRef + " mas o pivo esta em " + piorX + " " + piorY +
+                Acusa(ep, cena, tr.Linha, tr.Personagem + " com suporte movel:" + tr.SuporteRef + " mas o pivo esta em " + piorX + " " + piorY +
                     " no quadro " + quadroPior + "q, a " + pior + "px do topo declarado " + topo[0] + " " + topo[1] +
                     " (tolerancia " + tr.SuporteTol + "px mundo; objeto fora do movel)");
         }
@@ -4606,7 +4884,7 @@ namespace Motor2D
                 if (poses.Count > 1 || espelhoMudou) atua = true;
                 if (desloc >= 10 || giro >= 300 || escala >= 5) atua = true;
                 if (!atua)
-                    Acusa(ep, cena, "minMovimento: " + tr.Personagem + " rigido por " + cena.Duracao + "q (>1,2s) - sem troca de pose, sub-peca ativa nem macro, deslocamento " +
+                    Acusa(ep, cena, tr.Linha, "minMovimento: " + tr.Personagem + " rigido por " + cena.Duracao + "q (>1,2s) - sem troca de pose, sub-peca ativa nem macro, deslocamento " +
                         desloc + "px e rotacao total " + Texto.FormatarRotacao(giro) + " graus (limiares 10px/3 graus; inclinar bloco nao e atuacao). " +
                         "De atuacao (troca/respirar/piscada/sub-peca) ou declare minMovimento: livre se e figurante");
             }
@@ -6105,6 +6383,14 @@ namespace Motor2D
     // alem da linha de titulo).
     static class EscritorCanonico
     {
+        static string LinhaCue(CueAudio cue)
+        {
+            return "- " + cue.Tipo + ": " + cue.Arquivo + " em " + cue.Inicio + "q" + (cue.Volume != 100 ? " volume " + cue.Volume : "");
+        }
+        static string LinhaLegenda(Legenda leg)
+        {
+            return "- legenda: " + leg.Inicio + "q.." + leg.Fim + "q " + leg.Texto;
+        }
         public static string Escrever(Episodio ep, string titulo)
         {
             var sb = new StringBuilder();
@@ -6135,6 +6421,17 @@ namespace Motor2D
             sb.AppendLine("## Acervo");
             sb.AppendLine();
             foreach (var kv in ep.Acervo) sb.AppendLine("- " + kv.Key + " = " + kv.Value);
+            // audio/legenda globais (tempo absoluto); os de cena saem na cena
+            var cuesGlobais = ep.CuesAudio.FindAll(cu => cu.Cena == null);
+            var legsGlobais = ep.Legendas.FindAll(le => le.Cena == null);
+            if (cuesGlobais.Count > 0 || legsGlobais.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("## Audio");
+                sb.AppendLine();
+                foreach (var cue in cuesGlobais) sb.AppendLine(LinhaCue(cue));
+                foreach (var leg in legsGlobais) sb.AppendLine(LinhaLegenda(leg));
+            }
             foreach (var kvLoc in ep.Locacoes)
             {
                 var loc = kvLoc.Value;
@@ -6193,6 +6490,8 @@ namespace Motor2D
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");
                 if (cena.TransicaoTipo == "corte") sb.AppendLine("- transicao: corte");
                 else sb.AppendLine("- transicao: " + cena.TransicaoTipo + " " + cena.TransicaoQuadros + "q");
+                foreach (var cue in ep.CuesAudio) if (cue.Cena == cena) sb.AppendLine(LinhaCue(cue));
+                foreach (var leg in ep.Legendas) if (leg.Cena == cena) sb.AppendLine(LinhaLegenda(leg));
                 sb.AppendLine();
                 sb.AppendLine("### Camadas");
                 sb.AppendLine();

@@ -84,6 +84,22 @@ namespace Motor2D
             File.WriteAllText(Path.Combine(dir, "personagens", "teste", "teste.poses.json"),
                 "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 } }\n  ]\n}");
         }
+        // folha magenta sintetica (123/124): figura teal 200x340 em (100,80),
+        // franja rosa fraca (excesso min(R,B)-G=55, abaixo do limiar de corte
+        // por cor) na borda e ao redor de vao magenta cercado 60x100, claro
+        // legitimo cercado 20x20. Pose com pad 6: vao=(106,156),
+        // franja externa=(7,176), franja do vao=(74,156), claro=(46,256).
+        static Bitmap FolhaMagentaTeste()
+        {
+            var img = new Bitmap(400, 500); img.Fill(255, 0, 255, 255);
+            for (int y = 80; y < 420; y++) for (int x = 100; x < 300; x++) img.Set(x, y, 30, 90, 110, 255);
+            for (int y = 80; y < 420; y++) for (int x = 100; x < 103; x++) { img.Set(x, y, 175, 115, 170, 255); img.Set(x + 197, y, 175, 115, 170, 255); }
+            for (int x = 100; x < 300; x++) for (int y = 80; y < 83; y++) { img.Set(x, y, 175, 115, 170, 255); img.Set(x, y + 337, 175, 115, 170, 255); }
+            for (int y = 180; y < 280; y++) for (int x = 170; x < 230; x++) img.Set(x, y, 255, 0, 255, 255);
+            for (int y = 180; y < 280; y++) for (int x = 167; x < 170; x++) { img.Set(x, y, 175, 115, 170, 255); img.Set(x + 63, y, 175, 115, 170, 255); }
+            for (int y = 320; y < 340; y++) for (int x = 130; x < 150; x++) img.Set(x, y, 245, 240, 235, 255);
+            return img;
+        }
         static string CabecalhoTeste(int quadros)
         {
             return "# Teste\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: " + quadros + "\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
@@ -1206,6 +1222,10 @@ namespace Motor2D
                 string pz = Path.Combine(varDir, "proj-c41-estrito");
                 var fundoE = new Bitmap(1080, 1920); fundoE.Fill(0x20, 0x40, 0x60, 255);
                 BaseTeste(pz, fundoE);
+                // pose sintetica e retangulo opaco de proposito: declara no
+                // sidecar, senao o aviso de pose opaca (C125) barra o estrito
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"opacaIntencional\": true }\n  ]\n}");
                 string aceitos41 = Path.Combine(pz, "aceitos.txt");
                 if (File.Exists(aceitos41)) File.Delete(aceitos41); // bateria repetida na mesma pasta nao herda a justificativa
                 File.WriteAllText(Path.Combine(pz, "cenarios", "fundo.cenario.json"), "{ \"schema\": 1, \"walkablePoly\": [[0,1000],[1080,1000],[1080,1920],[0,1920]] }");
@@ -1880,7 +1900,7 @@ namespace Motor2D
                 var poseE = new Bitmap(200, 400); poseE.Fill(192, 0, 0, 255);
                 File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseE));
                 File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
-                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"gaze\": \"frente\" }\n  ]\n}");
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"gaze\": \"frente\", \"opacaIntencional\": true }\n  ]\n}");
                 string cabE = "# Estrito chao\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 144\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
                 Func<int, string, string, string> cenaE = (n, camada, extra) =>
                     "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n" + extra + "\n### Camadas\n\n- fundo: cenarios/" + camada + " parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n";
@@ -1891,7 +1911,7 @@ namespace Motor2D
                 var rNormal = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\"");
                 var rEstrito = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\" --estrito");
                 bool normalAvisa = rNormal.Item1 == 0 && rNormal.Item2.Contains("cena 1: cenario terrestre sem walkablePoly");
-                bool estritoBarra = rEstrito.Item1 == 3 && rEstrito.Item2.Contains("ERRO (--estrito): cena 1: cenario terrestre sem walkablePoly")
+                bool estritoBarra = rEstrito.Item1 == 3 && rEstrito.Item2.Contains("ERRO (--estrito): linha ") && rEstrito.Item2.Contains("cena 1: cenario terrestre sem walkablePoly")
                     && !rEstrito.Item2.Contains("cena 2: cenario terrestre") && !rEstrito.Item2.Contains("cena 3: cenario terrestre");
                 // sem a cena terrestre: aereo declarado + poly declarado passam no estrito
                 File.WriteAllText(Path.Combine(pz, "episodio-ok.md"), cabE.Replace("quadros: 144", "quadros: 96")
@@ -3291,6 +3311,390 @@ namespace Motor2D
                 Luz.NoiteCamada(noite,mj);
                 int ij=noite.Idx(10,10), ip=noite.Idx(30,20);
                 Registra("116-noite-por-camada", noite.Px[ij]<noite.Px[ip]&&(double)noite.Px[ip+2]/noite.Px[ip]>110.0/180, "mascaraJanela mais escura, day-for-night azul sem clamp global");
+            }
+
+            // --- Trava anti sprite-sheet (117): folha bruta nunca vira sprite de cena
+            {
+                string pzF = Path.Combine(varDir, "proj-folha");
+                var fundoF = new Bitmap(1080, 1920); fundoF.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pzF, fundoF);
+                string cabF = CabecalhoTeste(48).Replace("- teste:a = personagens/teste/poses/a.png",
+                    "- teste:a = personagens/teste/folhas/folha-teste.png");
+                File.WriteAllText(Path.Combine(pzF, "episodio.md"), cabF +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/folha-contato-defringe.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                var epF = Carregador.Carregar(Path.Combine(pzF, "episodio.md"));
+                int nFolha = epF.Erros.FindAll(e => e.Contains("FOLHA_COMO_SPRITE")).Count;
+                bool poseOk = !Carregador.EhFolhaBruta("personagens/miriam/poses/m10.png")
+                    && Carregador.EhFolhaBruta("personagens/miriam/folhas/folha-miriam-b.png")
+                    && Carregador.EhFolhaBruta("personagens/miriam-busto/poses/folha-contato-defringe.png");
+                Registra("117-folha-como-sprite", nFolha == 2 && poseOk,
+                    "acervo+camada com folha barrados (" + nFolha + " erros FOLHA_COMO_SPRITE), pose individual liberada");
+            }
+
+            // --- Rig2D v4 (119-122): DAG, FK/zsort/socket, limites/overlap/swap, follow-through puro
+            {
+                string rigOk = "{\"pecas\":[" +
+                    "{\"id\":\"quadril\",\"pai\":null,\"ancora\":[540,1500],\"pivo\":[100,200],\"z\":10,\"sobreposicaoPx\":0}," +
+                    "{\"id\":\"tronco\",\"pai\":\"quadril\",\"ancora\":[0,-180],\"pivo\":[90,220],\"z\":20,\"sobreposicaoPx\":24,\"limitesCg\":[-2500,2500]}," +
+                    "{\"id\":\"braco\",\"pai\":\"tronco\",\"ancora\":[70,-190],\"pivo\":[30,30],\"z\":30,\"sobreposicaoPx\":18,\"limitesCg\":[-9000,9000],\"sockets\":{\"mao\":[30,210]}}," +
+                    "{\"id\":\"cabeca\",\"pai\":\"tronco\",\"ancora\":[0,-260],\"pivo\":[80,160],\"z\":25,\"sobreposicaoPx\":20}]}";
+                var rig = Rig.Carregar(rigOk);
+                string rigCiclo = "{\"pecas\":[{\"id\":\"a\",\"pai\":\"b\",\"sobreposicaoPx\":20},{\"id\":\"b\",\"pai\":\"a\",\"sobreposicaoPx\":20}]}";
+                var rigC = Rig.Carregar(rigCiclo);
+                Registra("119-rig-dag-ciclo", rig.Erros.Count == 0 && rigC.Erros.Exists(e => e.Contains("RIG_CICLO")),
+                    "rig valido sem erros; ciclo a<->b barrado RIG_CICLO");
+                var rot = new Dictionary<string,int>{{"tronco",9000}}; // clamp p/ limite 2500
+                rig.Mundo("braco", rot, out double bx, out double by, out int brot);
+                rig.SocketMundo("braco", "mao", null, out double mx, out double my);
+                var ordem = rig.OrdemDesenho().ConvertAll(p => p.Id);
+                bool fkOk = brot == 2500 && Math.Abs(mx - 610) < 0.01 && Math.Abs(my - 1310) < 0.01;
+                Registra("120-rig-fk-zsort-socket", fkOk && string.Join(",",ordem) == "quadril,tronco,cabeca,braco",
+                    "FK centigraus com clamp no limite, socket mao em (" + mx.ToString("0") + "," + my.ToString("0") + "), zsort " + string.Join(",",ordem));
+                string rigRuim = "{\"pecas\":[" +
+                    "{\"id\":\"quadril\",\"pai\":null,\"ancora\":[0,0]}," +
+                    "{\"id\":\"braco\",\"pai\":\"quadril\",\"ancora\":[0,0],\"rotCg\":9900,\"limitesCg\":[-1000,1000],\"sobreposicaoPx\":6,\"swapPara\":\"braco-frente\"}]}";
+                var rigR = Rig.Carregar(rigRuim);
+                Registra("121-rig-limites-sobreposicao-swap",
+                    rigR.Erros.Exists(e => e.Contains("RIG_LIMITE_ARTICULAR")) &&
+                    rigR.Erros.Exists(e => e.Contains("RIG_SOBREPOSICAO_INSUFICIENTE")),
+                    "rotacao fora do limite e overlap 6px<12 barrados; swapPara declarado aceito");
+                int f1 = Rig.FollowThroughCg(48, 24, 4, 600, 1.2);
+                int f2 = Rig.FollowThroughCg(48, 24, 4, 600, 1.2);
+                int f30 = Rig.FollowThroughCg(60, 30, 5, 600, 1.2);
+                Registra("122-rig-followthrough-puro", f1 == f2 && Math.Abs(f1 - f30) <= 2,
+                    "follow-through funcao pura: q48@24=" + f1 + "cg repete identico, t=2s@30=" + f30 + "cg");
+            }
+
+            // --- C123: --sem-ilhas mantem despill, nao repinta claro legitimo
+            {
+                string pz = Path.Combine(varDir, "proj-sem-ilhas");
+                Directory.CreateDirectory(pz);
+                var img = new Bitmap(200, 200);
+                for (int y = 40; y <= 159; y++) for (int x = 40; x <= 159; x++) img.Set(x, y, 60, 35, 25, 255); // cabelo
+                for (int y = 80; y <= 99; y++) for (int x = 80; x <= 99; x++) img.Set(x, y, 245, 240, 235, 255); // claro legitimo cercado
+                for (int y = 40; y <= 159; y++) for (int x = 36; x <= 39; x++) img.Set(x, y, 150, 40, 140, 255); // franja roxa
+                string path = Path.Combine(pz, "cabelo.png");
+                File.WriteAllBytes(path, Png.Encode(img));
+                var r = RodarExe("defringe \"" + path + "\" --erosao 1 --sem-ilhas --contato \"" + pz + "\"");
+                var limpa = Png.Load(path);
+                Func<Bitmap,int,int,int[]> px123 = (bmp,x,y) => { int i=bmp.Idx(x,y); return new[]{(int)bmp.Px[i],bmp.Px[i+1],bmp.Px[i+2],bmp.Px[i+3]}; };
+                var claro = px123(limpa,90,90); var franja = px123(limpa,38,100);
+                int excessoFranja = Math.Min(franja[0], franja[2]) - franja[1];
+                // extrair-folha --sem-ilhas: claro cercado sobrevive na pose e o despill roda
+                string folhaPath = Path.Combine(pz, "folha-magenta.png");
+                File.WriteAllBytes(folhaPath, Png.Encode(FolhaMagentaTeste()));
+                string saida123 = Path.Combine(pz, "saida");
+                var rExt = RodarExe("extrair-folha \"" + folhaPath + "\" --personagem teste --poses a --saida \"" + saida123 + "\" --sem-ilhas");
+                var pose = Png.Load(Path.Combine(saida123, "poses", "a.png"));
+                var claroPose = px123(pose,46,256);
+                bool ok123 = r.Item1 == 0 && r.Item2.Contains("ilhasInternas=0") && r.Item2.Contains("semIlhas=sim")
+                    && claro[0] == 245 && claro[1] == 240 && claro[3] == 255
+                    && excessoFranja <= 8
+                    && rExt.Item1 == 0 && rExt.Item2.Contains("ilhasInternas=0")
+                    && !rExt.Item2.Contains("pxDespill=0 ")
+                    && claroPose[0] == 245 && claroPose[1] == 240 && claroPose[3] == 255;
+                Registra("123-sem-ilhas-mantem-despill", ok123, "defringe --sem-ilhas claro cercado intacto=(" + claro[0] + "," + claro[1] + ") alfa " + claro[3] +
+                    ", franja excesso=" + excessoFranja + " (despill mantido, era 100); extrair-folha --sem-ilhas claro na pose=(" + claroPose[0] + "," + claroPose[1] +
+                    "); saidas: " + r.Item2.Trim() + " | " + rExt.Item2.Trim().Replace("\n", " / "));
+            }
+
+            // --- C124: --recorte-cor vao magenta transparente + borda sem rosa
+            {
+                string pz = Path.Combine(varDir, "proj-recorte-cor");
+                Directory.CreateDirectory(pz);
+                string folhaPath = Path.Combine(pz, "folha-magenta.png");
+                File.WriteAllBytes(folhaPath, Png.Encode(FolhaMagentaTeste()));
+                Func<Bitmap,int,int,int[]> px124 = (bmp,x,y) => { int i=bmp.Idx(x,y); return new[]{(int)bmp.Px[i],bmp.Px[i+1],bmp.Px[i+2],bmp.Px[i+3]}; };
+                // padrao sem flag: vao magenta opaco e claro repintado (sem regressao do padrao)
+                string saidaPadrao = Path.Combine(pz, "saida-padrao");
+                var rPadrao = RodarExe("extrair-folha \"" + folhaPath + "\" --personagem teste --poses a --saida \"" + saidaPadrao + "\"");
+                var posePadrao = Png.Load(Path.Combine(saidaPadrao, "poses", "a.png"));
+                var vaoPadrao = px124(posePadrao,106,156); var claroPadrao = px124(posePadrao,46,256);
+                // --sem-defringe sem recorte-cor: contorno rosa intacto (excesso 55)
+                string saidaSemDef = Path.Combine(pz, "saida-sem-defringe");
+                var rSemDef = RodarExe("extrair-folha \"" + folhaPath + "\" --personagem teste --poses a --saida \"" + saidaSemDef + "\" --sem-defringe");
+                var poseSemDef = Png.Load(Path.Combine(saidaSemDef, "poses", "a.png"));
+                var franjaSemDef = px124(poseSemDef,7,176);
+                int excessoSemDef = Math.Min(franjaSemDef[0], franjaSemDef[2]) - franjaSemDef[1];
+                // --recorte-cor --sem-defringe --sem-ilhas: vao transparente, borda descontaminada, claro intacto
+                string saidaCor = Path.Combine(pz, "saida-cor");
+                var rCor = RodarExe("extrair-folha \"" + folhaPath + "\" --personagem teste --poses a --saida \"" + saidaCor + "\" --recorte-cor --sem-defringe --sem-ilhas");
+                var poseCor = Png.Load(Path.Combine(saidaCor, "poses", "a.png"));
+                var vaoCor = px124(poseCor,106,156);
+                var franjaCor = px124(poseCor,7,176);
+                var franjaVaoCor = px124(poseCor,74,156);
+                var claroCor = px124(poseCor,46,256);
+                var corpoCor = px124(poseCor,26,46);
+                int excessoCor = Math.Min(franjaCor[0], franjaCor[2]) - franjaCor[1];
+                int excessoVaoCor = Math.Min(franjaVaoCor[0], franjaVaoCor[2]) - franjaVaoCor[1];
+                bool ok124 = rPadrao.Item1 == 0 && vaoPadrao[0] == 255 && vaoPadrao[1] == 0 && vaoPadrao[3] == 255
+                    && claroPadrao[0] == 30
+                    && rSemDef.Item1 == 0 && excessoSemDef == 55
+                    && rCor.Item1 == 0 && rCor.Item2.Contains("recorte-cor pxBordaDescontaminados=")
+                    && vaoCor[3] == 0
+                    && excessoCor <= 8 && excessoVaoCor <= 8
+                    && claroCor[0] == 245 && claroCor[3] == 255
+                    && corpoCor[0] == 30 && corpoCor[1] == 90 && corpoCor[3] == 255;
+                Registra("124-recorte-cor-vao-magenta", ok124, "padrao vao opaco magenta=(" + vaoPadrao[0] + "," + vaoPadrao[1] + "," + vaoPadrao[2] + ") alfa " + vaoPadrao[3] +
+                    " e claro repintado R=" + claroPadrao[0] + "; --sem-defringe franja excesso=" + excessoSemDef +
+                    "; --recorte-cor --sem-defringe vao alfa=" + vaoCor[3] + ", franja externa excesso=" + excessoCor +
+                    ", franja do vao excesso=" + excessoVaoCor + ", claro intacto R=" + claroCor[0] + "; saida=" + rCor.Item2.Trim().Replace("\n", " / "));
+            }
+
+            // --- C125: pose opaca total (sem transparencia = quadrado com o
+            // fundo da folha) avisa no conferir com a linha do acervo; normal
+            // passa, --estrito barra sem justificativa, aceitos.txt ou
+            // "opacaIntencional": true no sidecar liberam; pose com
+            // transparencia nao avisa (sem regressao)
+            {
+                string pz = Path.Combine(varDir, "proj-pose-opaca");
+                var fundoO = new Bitmap(1080, 1920); fundoO.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pz, fundoO); // pose teste:a = retangulo 200x400 100% opaco
+                File.WriteAllText(Path.Combine(pz, "cenarios", "fundo.cenario.json"), "{ \"schema\": 1, \"walkablePoly\": [[0,1000],[1080,1000],[1080,1920],[0,1920]] }");
+                string mdO = Path.Combine(pz, "episodio.md");
+                File.WriteAllText(mdO, CabecalhoTeste(24) +
+                    "## Cena 1\n\n- exposicao: twos\n- duracao: 24q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                string aceitosO = Path.Combine(pz, "aceitos.txt");
+                if (File.Exists(aceitosO)) File.Delete(aceitosO);
+                var rNormal = RodarExe("conferir \"" + mdO + "\"");
+                bool avisa = rNormal.Item1 == 0 && rNormal.Item2.Contains("AVISO linha 17: pose teste:a opaca total");
+                var rEstrito = RodarExe("conferir \"" + mdO + "\" --estrito");
+                bool estritoBarra = rEstrito.Item1 == 3 && rEstrito.Item2.Contains("opaca total");
+                string idOpaca = Aceitos.IdDe("AVISO linha 17: pose teste:a opaca total (200x400, nenhum pixel transparente): sem recorte, renderiza como quadrado com o fundo da folha; reextraia com transparencia ou declare \"opacaIntencional\": true no sidecar se for de proposito");
+                File.WriteAllText(aceitosO, idOpaca + " | conferir:teste:a | retangulo sintetico de teste\n");
+                var rAceito = RodarExe("conferir \"" + mdO + "\" --estrito");
+                bool aceitoLibera = rAceito.Item1 == 0;
+                File.Delete(aceitosO);
+                // opacaIntencional no sidecar: sem aviso, estrito passa
+                string sidecarO = Path.Combine(pz, "personagens", "teste", "teste.poses.json");
+                File.WriteAllText(sidecarO, File.ReadAllText(sidecarO).Replace("\"pivo\": { \"x\": 100, \"y\": 399 }",
+                    "\"pivo\": { \"x\": 100, \"y\": 399 }, \"opacaIntencional\": true"));
+                var epInt = Carregador.Carregar(mdO);
+                bool intencionalSemAviso = !string.Join(";", epInt.Avisos).Contains("opaca total");
+                // pose com transparencia de verdade (borda transparente): sem aviso
+                File.WriteAllText(sidecarO, File.ReadAllText(sidecarO).Replace(", \"opacaIntencional\": true", ""));
+                var poseT = new Bitmap(200, 400);
+                for (int y = 20; y < 400; y++) for (int x = 20; x < 180; x++) poseT.Set(x, y, 192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseT));
+                var epTransp = Carregador.Carregar(mdO);
+                bool transparenteSemAviso = !string.Join(";", epTransp.Avisos).Contains("opaca total") && epTransp.Erros.Count == 0;
+                bool ok125 = avisa && estritoBarra && aceitoLibera && intencionalSemAviso && transparenteSemAviso;
+                Registra("125-pose-opaca-total", ok125, "conferir normal avisa com linha do acervo e passa=" + avisa
+                    + ", --estrito barra=" + estritoBarra + " (saiu " + rEstrito.Item1 + "), aceitos.txt libera=" + aceitoLibera
+                    + ", opacaIntencional sem aviso=" + intencionalSemAviso + ", pose com transparencia sem aviso=" + transparenteSemAviso);
+            }
+
+            // --- C126: audio/legenda opt-in no tempo do roteiro: narracao
+            // global em 0q + sfx local da cena em 24q mixados no MP4 (medido
+            // no PCM decodificado: tom, silencio, tom), legenda.ass ao lado
+            // + stream mov_text; sem declarar, MP4 mudo sem legenda (antes)
+            {
+                string pz = Path.Combine(varDir, "proj-audio-legenda");
+                var fundoA = new Bitmap(1080, 1920); fundoA.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pz, fundoA);
+                Directory.CreateDirectory(Path.Combine(pz, "audio"));
+                Action<string, int, double> escreveWav = (path, freq, segundos) =>
+                {
+                    int taxa = 8000, n = (int)(taxa * segundos);
+                    using (var fs = File.Create(path))
+                    using (var bw = new BinaryWriter(fs))
+                    {
+                        bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write(36 + n * 2);
+                        bw.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); bw.Write(16);
+                        bw.Write((short)1); bw.Write((short)1); bw.Write(taxa); bw.Write(taxa * 2);
+                        bw.Write((short)2); bw.Write((short)16);
+                        bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write(n * 2);
+                        for (int i = 0; i < n; i++)
+                            bw.Write((short)(12000 * Math.Sin(2 * Math.PI * freq * i / taxa)));
+                    }
+                };
+                escreveWav(Path.Combine(pz, "audio", "narracao.wav"), 440, 0.5);
+                escreveWav(Path.Combine(pz, "audio", "moeda.wav"), 880, 0.25);
+                string cena126 = "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n"
+                    + "- sfx: audio/moeda.wav em 24q volume 50\n- legenda: 24q..48q Segunda linha\n\n"
+                    + "### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n"
+                    + "### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n";
+                string mdA = Path.Combine(pz, "episodio.md");
+                File.WriteAllText(mdA, CabecalhoTeste(48)
+                    + "## Audio\n\n- narracao: audio/narracao.wav em 0q\n- legenda: 0q..24q Ola {mundo}\\nsegunda parte\n\n" + cena126);
+                var epA = Carregador.Carregar(mdA);
+                bool confere = epA.Erros.Count == 0 && epA.CuesAudio.Count == 2 && epA.Legendas.Count == 2
+                    && Carregador.InicioGlobal(epA, epA.CuesAudio[1]) == 24;
+                string canonico = EscritorCanonico.Escrever(epA, "t");
+                bool canonicoOk = canonico.Contains("## Audio") && canonico.Contains("- narracao: audio/narracao.wav em 0q")
+                    && canonico.Contains("- sfx: audio/moeda.wav em 24q volume 50")
+                    && canonico.Contains("- legenda: 0q..24q Ola {mundo}");
+                string saidaA = Path.Combine(pz, "saida-audio");
+                var rRender = RodarExe("render \"" + mdA + "\" --saida \"" + saidaA + "\" --largura 270 --altura 480 --crf 18");
+                string assPath = Path.Combine(saidaA, "legenda.ass");
+                string ass = File.Exists(assPath) ? File.ReadAllText(assPath) : "";
+                bool assOk = ass.Contains("Dialogue: 0,0:00:00.00,0:00:01.00,Padrao,,0,0,0,,Ola \\{mundo\\}\\Nsegunda parte")
+                    && ass.Contains("Dialogue: 0,0:00:01.00,0:00:02.00,Padrao,,0,0,0,,Segunda linha");
+                // streams do MP4 + PCM decodificado pra medir o tempo do mix
+                // ffmpeg/ffprobe ja declarados no escopo da bateria
+                int nVideo = 0, nAudio = 0, nLegenda = 0;
+                double rmsTom1 = 0, rmsSilencio = 0, rmsTom2 = 0;
+                if (ffmpeg != null && ffprobe != null && File.Exists(Path.Combine(saidaA, "cena.mp4")))
+                {
+                    string saidaP;
+                    Ferramentas.Rodar(ffprobe, "-v error -show_entries stream=codec_type -of csv=p=0 \"" + Path.Combine(saidaA, "cena.mp4") + "\"", out saidaP);
+                    foreach (string linhaS in saidaP.Split('\n'))
+                    {
+                        if (linhaS.Trim() == "video") nVideo++;
+                        if (linhaS.Trim() == "audio") nAudio++;
+                        if (linhaS.Trim() == "subtitle") nLegenda++;
+                    }
+                    string pcmPath = Path.Combine(pz, "mix.pcm");
+                    string saidaF;
+                    Ferramentas.Rodar(ffmpeg, "-hide_banner -loglevel error -y -i \"" + Path.Combine(saidaA, "cena.mp4") + "\" -map 0:a -ac 1 -ar 8000 -f s16le \"" + pcmPath + "\"", out saidaF);
+                    if (File.Exists(pcmPath))
+                    {
+                        byte[] pcm = File.ReadAllBytes(pcmPath);
+                        Func<double, double, double> rms = (de, ate) =>
+                        {
+                            int i0 = (int)(de * 8000), i1 = Math.Min(pcm.Length / 2, (int)(ate * 8000));
+                            if (i1 <= i0) return 0;
+                            double soma = 0;
+                            for (int i = i0; i < i1; i++) { short v = BitConverter.ToInt16(pcm, i * 2); soma += (double)v * v; }
+                            return Math.Sqrt(soma / (i1 - i0));
+                        };
+                        rmsTom1 = rms(0.05, 0.45); rmsSilencio = rms(0.6, 0.95); rmsTom2 = rms(1.05, 1.2);
+                    }
+                }
+                bool mixOk = nVideo == 1 && nAudio == 1 && nLegenda == 1
+                    && rmsTom1 > 1000 && rmsSilencio < rmsTom1 / 10 && rmsTom2 > 500;
+                // sem declarar: mudo e sem legenda, como antes
+                string mdMudo = Path.Combine(pz, "episodio-mudo.md");
+                File.WriteAllText(mdMudo, CabecalhoTeste(48)
+                    + "## Cena 1\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n- 0q..48q respirar\n");
+                string saidaMudo = Path.Combine(pz, "saida-mudo");
+                var rMudo = RodarExe("render \"" + mdMudo + "\" --saida \"" + saidaMudo + "\" --largura 270 --altura 480 --crf 18");
+                bool mudoOk = rMudo.Item1 == 0 && !File.Exists(Path.Combine(saidaMudo, "legenda.ass"));
+                if (mudoOk && ffprobe != null)
+                {
+                    string saidaP;
+                    Ferramentas.Rodar(ffprobe, "-v error -show_entries stream=codec_type -of csv=p=0 \"" + Path.Combine(saidaMudo, "cena.mp4") + "\"", out saidaP);
+                    mudoOk = !saidaP.Contains("audio") && !saidaP.Contains("subtitle");
+                }
+                bool ok126 = confere && canonicoOk && rRender.Item1 == 0 && assOk && mixOk && mudoOk;
+                Registra("126-audio-legenda-tempo-roteiro", ok126, "conferir cues=" + epA.CuesAudio.Count + " legendas=" + epA.Legendas.Count
+                    + " sfx global em 24q=" + (epA.CuesAudio.Count > 1 && Carregador.InicioGlobal(epA, epA.CuesAudio[1]) == 24)
+                    + "; canonico=" + canonicoOk + "; render saiu " + rRender.Item1 + "; legenda.ass tempos/escape=" + assOk
+                    + "; streams v/a/l=" + nVideo + "/" + nAudio + "/" + nLegenda
+                    + "; RMS narracao(0-0,5s)=" + rmsTom1.ToString("0") + " silencio(0,6-0,95s)=" + rmsSilencio.ToString("0")
+                    + " sfx(1,05-1,2s)=" + rmsTom2.ToString("0") + "; sem declarar mudo sem legenda=" + mudoOk
+                    + "; erros=" + string.Join(";", epA.Erros));
+            }
+
+            // --- C127: erro de parser/conferir leva "linha N:" da linha
+            // culpada (cabecalho, acervo, cena, chave, audio, legenda)
+            {
+                string pz = Path.Combine(varDir, "proj-linha-erros");
+                var fundoL = new Bitmap(1080, 1920); fundoL.Fill(0x20, 0x40, 0x60, 255);
+                BaseTeste(pz, fundoL);
+                string[] linhas127 = new[]
+                {
+                    "# Linha erros", "", "## Motor", "", "- fps: 23", "- quadro: 1080 1920",
+                    "- origem: topo-esquerda", "- eixo-y: baixo", "- quadros: 999", "",
+                    "## Elenco", "", "- teste", "", "## Acervo", "",
+                    "- teste:a = personagens/teste/poses/a.png",
+                    "- teste:a = personagens/teste/poses/a.png", "",
+                    "## Audio", "", "- narracao: audio/nao-existe.wav em 0q", "",
+                    "## Cena 1", "", "- exposicao: twos", "- duracao: 25q", "- transicao: corte",
+                    "- legenda: 0q..99q passa da cena", "- propriedadeInventada: x", "",
+                    "### Camadas", "", "- fundo: cenarios/fundo.png parallax 100", "",
+                    "### Camera", "", "- modo: travada", "- zoom: 1000", "",
+                    "### Trilha teste", "", "- ancora: pes",
+                    "- 0q pose teste:fantasma em 540 1500 escala 100 rotacao 0 espelho nao corte",
+                    "- 24q em 600 1500", "", "## SecaoInventada", "", "- qualquer: coisa"
+                };
+                string mdL = Path.Combine(pz, "episodio.md");
+                File.WriteAllText(mdL, string.Join("\n", linhas127) + "\n");
+                Func<string, int> linhaDe = trecho =>
+                {
+                    for (int i = 0; i < linhas127.Length; i++) if (linhas127[i].Contains(trecho)) return i + 1;
+                    return -1;
+                };
+                var epL = Carregador.Carregar(mdL);
+                Func<int, string, bool> erroNaLinha = (linha, trecho) =>
+                    epL.Erros.Exists(e => e.StartsWith("linha " + linha + ":") && e.Contains(trecho));
+                bool fpsOk = erroNaLinha(linhaDe("- fps:"), "fps fora da lista");
+                bool quadrosOk = erroNaLinha(linhaDe("- quadros:"), "quadros do cabecalho");
+                // acervo repetido: a SEGUNDA ocorrencia e a culpada
+                bool acervoOk = epL.Erros.Exists(e => e.StartsWith("linha " + (linhaDe("- teste:a") + 1) + ":") && e.Contains("chave repetida no acervo"));
+                bool audioOk = erroNaLinha(linhaDe("- narracao:"), "arquivo de audio nao encontrado");
+                bool duracaoOk = erroNaLinha(linhaDe("- duracao:"), "duracao impar em twos");
+                bool legendaOk = erroNaLinha(linhaDe("- legenda:"), "passa da cena");
+                bool propOk = erroNaLinha(linhaDe("- propriedadeInventada:"), "propriedade de cena desconhecida");
+                bool poseOk = erroNaLinha(linhaDe("teste:fantasma"), "pose ausente no acervo");
+                bool secaoOk = erroNaLinha(linhaDe("## SecaoInventada"), "secao desconhecida");
+                bool todosComLinha = epL.Erros.Count > 0 && epL.Erros.TrueForAll(e => e.StartsWith("linha "));
+                bool ok127 = fpsOk && quadrosOk && acervoOk && audioOk && duracaoOk && legendaOk && propOk && poseOk && secaoOk && todosComLinha;
+                Registra("127-linha-nos-erros", ok127, "fps=" + fpsOk + " quadros=" + quadrosOk + " acervoRepetido=" + acervoOk
+                    + " audio=" + audioOk + " duracao=" + duracaoOk + " legenda=" + legendaOk + " propriedade=" + propOk
+                    + " poseAusente=" + poseOk + " secao=" + secaoOk + "; todos os " + epL.Erros.Count + " erros com linha=" + todosComLinha
+                    + "; erros=" + string.Join(" | ", epL.Erros));
+            }
+
+            // --- C128: amostragem area-borda (opt-in): fundo do tamanho exato
+            // do quadro passa no conferir repetindo o pixel da borda da
+            // camada; "area" puro segue recusando (sem regressao) e camera
+            // de verdade fora do bitmap segue recusada tambem no area-borda
+            {
+                string pz = Path.Combine(varDir, "proj-area-borda");
+                var fundoB = new Bitmap(1080, 1920); fundoB.Fill(32, 64, 96, 255);
+                for (int y = 0; y < 1920; y++) { fundoB.Set(0, y, 255, 0, 0, 255); fundoB.Set(1079, y, 0, 255, 0, 255); }
+                BaseTeste(pz, fundoB);
+                Func<string, string, Episodio> carrega128 = (modo, camera) =>
+                {
+                    File.WriteAllText(Path.Combine(pz, "episodio.md"), CabecalhoTeste(48) +
+                        "## Cena 1\n\n- exposicao: twos\n- amostragem: " + modo + "\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n" + camera +
+                        "\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 900 1500 escala 50 rotacao 0 espelho nao corte\n");
+                    return Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                };
+                string camTravada = "- modo: travada\n- zoom: 1000\n";
+                var epArea = carrega128("area", camTravada);
+                bool areaRecusa = epArea.Erros.Exists(e => e.Contains("janela da camera sai"));
+                var epBorda = carrega128("area-borda", camTravada);
+                bool bordaPassa = epBorda.Erros.Count == 0;
+                bool canonico = EscritorCanonico.Escrever(epBorda, "t").Contains("- amostragem: area-borda");
+                var epFora = carrega128("area-borda", "- modo: pan\n- zoom: 1000\n- 0q em -10 0 corte\n- 46q em -10 0\n");
+                bool foraRecusa = epFora.Erros.Exists(e => e.Contains("janela da camera sai"));
+                var epZoom = carrega128("area-borda", "- modo: pan\n- zoom: 2000\n- 0q em 0 0 corte\n- 46q em 0 0\n");
+                bool zoomPassa = epZoom.Erros.Count == 0;
+                int bordaR = -1, bordaA = -1, areaR = -1, zoomA = -1, zoomAreaA = -1;
+                bool interiorIgual = false, cantosExatos = false;
+                if (bordaPassa && zoomPassa)
+                {
+                    var imgFull = Compositor.RenderCena(epBorda, 0, 0, 1080, 1920);
+                    cantosExatos = imgFull.Px[imgFull.Idx(0, 960)] == 255 && imgFull.Px[imgFull.Idx(0, 960) + 3] == 255
+                        && imgFull.Px[imgFull.Idx(1079, 960) + 1] == 255 && imgFull.Px[imgFull.Idx(1079, 960) + 3] == 255;
+                    // metade da resolucao: passo 2, pegada da area passa da borda
+                    var imgBorda = Compositor.RenderCena(epBorda, 0, 0, 540, 960);
+                    bordaR = imgBorda.Px[imgBorda.Idx(0, 480)]; bordaA = imgBorda.Px[imgBorda.Idx(0, 480) + 3];
+                    epBorda.Cenas[0].Amostragem = "area";
+                    var imgArea = Compositor.RenderCena(epBorda, 0, 0, 540, 960);
+                    areaR = imgArea.Px[imgArea.Idx(0, 480)];
+                    interiorIgual = imgBorda.Px[imgBorda.Idx(270, 480)] == imgArea.Px[imgArea.Idx(270, 480)]
+                        && imgBorda.Px[imgBorda.Idx(270, 480) + 3] == imgArea.Px[imgArea.Idx(270, 480) + 3];
+                    // zoom 2000: centro da 1a coluna em -0,25 (bilinear da area)
+                    var imgZoom = Compositor.RenderCena(epZoom, 0, 0, 1080, 1920);
+                    zoomA = imgZoom.Px[imgZoom.Idx(0, 480) + 3];
+                    epZoom.Cenas[0].Amostragem = "area";
+                    var imgZoomArea = Compositor.RenderCena(epZoom, 0, 0, 1080, 1920);
+                    zoomAreaA = imgZoomArea.Px[imgZoomArea.Idx(0, 480) + 3];
+                }
+                // bordaR=181: media de (vermelho repetido, vermelho, base);
+                // areaR=144: media truncada antiga (vermelho, base)
+                bool ok128 = areaRecusa && bordaPassa && canonico && foraRecusa && zoomPassa && cantosExatos
+                    && bordaR == 181 && bordaA == 255 && areaR == 144 && interiorIgual
+                    && zoomA == 255 && zoomAreaA < 255;
+                Registra("128-area-borda-clamp", ok128,
+                    "fundo 1080x1920 exato: area recusa=" + areaRecusa + ", area-borda passa=" + bordaPassa
+                    + ", pan -10 recusa=" + foraRecusa + ", zoom2000 passa=" + zoomPassa + ", canonico=" + canonico
+                    + "; meia-resolucao borda r=" + bordaR + " a=" + bordaA + " (esperado 181/255, pixel repetido)"
+                    + " x area r=" + areaR + " (144, truncado), interior igual=" + interiorIgual
+                    + "; zoom2000 alfa borda=" + zoomA + " x area=" + zoomAreaA);
             }
 
             Fim(provaDir);

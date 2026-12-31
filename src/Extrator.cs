@@ -48,9 +48,10 @@ namespace Motor2D
         // encostando em qualquer borda provavelmente nasceu cortada na geracao;
         // o padding do recorte esconderia o corte das travas posteriores.
         // Devolve contagem de px de figura por borda [topo, base, esquerda, direita].
-        public static int[] BordasTocadas(Bitmap folha, Bitmap mascaraExterna = null)
+        public static int[] BordasTocadas(Bitmap folha, Bitmap mascaraExterna = null, bool recorteCor = false)
         {
-            bool[] m = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha);
+            bool[] m = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha, recorteCor);
+            if (recorteCor && mascaraExterna != null) AplicarRecorteCor(m, folha);
             int w = folha.W, h = folha.H;
             var contagem = new int[4];
             for (int x = 0; x < w; x++)
@@ -67,15 +68,16 @@ namespace Motor2D
         }
         public static readonly string[] NomesBorda = { "topo", "base", "esquerda", "direita" };
 
-        public static List<ResultadoExtracao> Extrair(Bitmap folha, string personagem, IList<string> codigos, int pad, Bitmap mascaraExterna = null, bool permitirBorda = false, bool semSombra = false)
+        public static List<ResultadoExtracao> Extrair(Bitmap folha, string personagem, IList<string> codigos, int pad, Bitmap mascaraExterna = null, bool permitirBorda = false, bool semSombra = false, bool recorteCor = false)
         {
             if (folha == null) throw new ArgumentException("folha nula");
             if (codigos == null || codigos.Count == 0) throw new ArgumentException("nenhuma pose pedida");
             if (pad < 0 || pad > 64) throw new ArgumentException("pad fora de 0..64: " + pad);
-            bool[] mascara = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha);
+            bool[] mascara = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha, recorteCor);
+            if (recorteCor && mascaraExterna != null) AplicarRecorteCor(mascara, folha);
             if (!permitirBorda)
             {
-                int[] bordas = BordasTocadas(folha, mascaraExterna);
+                int[] bordas = BordasTocadas(folha, mascaraExterna, recorteCor);
                 var tocadas = new List<string>();
                 for (int i = 0; i < 4; i++) if (bordas[i] > 0) tocadas.Add(NomesBorda[i] + " (" + bordas[i] + "px)");
                 if (tocadas.Count > 0)
@@ -91,7 +93,7 @@ namespace Motor2D
             regioes.Sort((a, b) => CentroX(a, folha.W).CompareTo(CentroX(b, folha.W)));
             var saida = new List<ResultadoExtracao>();
             for (int i = 0; i < codigos.Count; i++)
-                saida.Add(Recortar(folha, regioes[i], personagem + ":" + codigos[i], pad, semSombra));
+                saida.Add(Recortar(folha, regioes[i], personagem + ":" + codigos[i], pad, semSombra, recorteCor));
             return saida;
         }
 
@@ -112,7 +114,21 @@ namespace Motor2D
             return m;
         }
 
-        static bool[] MascaraBase(Bitmap folha)
+        // --recorte-cor (opt-in, folha magenta): pixel com excesso de magenta
+        // min(R,B)-G acima do limiar e fundo, mesmo cercado pela figura.
+        // Sem a flag o caminho padrao nao muda: PreencherBuracos tapa o vao
+        // fechado (braco/tronco, entre pernas) e o magenta entra opaco na
+        // pose. Nao usar se a pintura tem roxo/rosa saturado legitimo: a cor
+        // sozinha nao distingue roupa roxa de franja de fundo magenta.
+        const int LimiarMagenta = 60;
+        static bool EhMagentaDeFundo(int r, int g, int b) { return Math.Min(r, b) - g > LimiarMagenta; }
+        static void AplicarRecorteCor(bool[] m, Bitmap folha)
+        {
+            for (int i = 0; i < m.Length; i++)
+                if (m[i] && EhMagentaDeFundo(folha.Px[i * 4], folha.Px[i * 4 + 1], folha.Px[i * 4 + 2])) m[i] = false;
+        }
+
+        static bool[] MascaraBase(Bitmap folha, bool recorteCor = false)
         {
             int w = folha.W, h = folha.H;
             bool alfaUtil = false;
@@ -121,6 +137,13 @@ namespace Motor2D
             if (alfaUtil)
             {
                 for (int i = 0; i < m.Length; i++) m[i] = folha.Px[i * 4 + 3] >= 128;
+                if (recorteCor)
+                {
+                    // vao magenta assado opaco dentro da silhueta sai por cor;
+                    // sem PreencherBuracos, que o taparia de novo
+                    AplicarRecorteCor(m, folha);
+                    return m;
+                }
                 return PreencherBuracos(m, w, h);
             }
             int s = Math.Max(4, Math.Min(40, Math.Min(w, h) / 4));
@@ -143,6 +166,14 @@ namespace Motor2D
                 // tunica/la claras quase igualam o fundo bege na cor, mas sao
                 // mais brancas: a luminancia tambem separa (licao do recorte v3)
                 m[i] = dist > 20 || Math.Abs(lum - lumFundo) > 14;
+            }
+            if (recorteCor && EhMagentaDeFundo((int)br, (int)bg, (int)bb))
+            {
+                // fundo magenta confirmado nos cantos: corta por cor e NAO
+                // preenche buracos nem fecha 9x9 - os dois tapariam o vao
+                // magenta cercado (e o fechamento, vao estreito <9px)
+                AplicarRecorteCor(m, folha);
+                return m;
             }
             m = PreencherBuracos(m, w, h);
             // fechamento 9x9: tampa mordidas onde a pintura clara encosta no fundo
@@ -436,7 +467,7 @@ namespace Motor2D
         }
 
         // ---------- recorte ----------
-        static ResultadoExtracao Recortar(Bitmap folha, bool[] regiao, string nome, int pad, bool semSombra = false)
+        static ResultadoExtracao Recortar(Bitmap folha, bool[] regiao, string nome, int pad, bool semSombra = false, bool recorteCor = false)
         {
             int w = folha.W, h = folha.H;
             int minX = w, minY = h, maxX = -1, maxY = -1;
@@ -464,7 +495,9 @@ namespace Motor2D
                     alfa[y * retW + x] = a < 10 ? (byte)0 : (byte)Math.Round(a);
                 }
             alfa = ManterComponentesRelevantes(alfa, retW, retH);
-            alfa = PreencherEntalhes(alfa, retW, retH);
+            // --recorte-cor: sem PreencherEntalhes, que taparia vao magenta
+            // estreito cercado de opaco devolvendo alfa 255 com RGB magenta
+            if (!recorteCor) alfa = PreencherEntalhes(alfa, retW, retH);
             // --sem-sombra: remove a sombra assada na origem (veu de alfa <=80,
             // o mesmo que o modo procedural apaga em cena - mas aqui nao some
             // veu legitimo da pintura em silencio: a contagem e reportada).
@@ -484,7 +517,7 @@ namespace Motor2D
             // furo interno novo (pos-mascara/BiRefNet) nao entra no asset:
             // transparente cercado de opaco e restaurado por difusao dos
             // vizinhos (cor e alfa), como na correcao da manga da Etapa 3.1.
-            int furosRestaurados = RestaurarFurosInternos(img);
+            int furosRestaurados = RestaurarFurosInternos(img, recorteCor);
             int pivoX, pivoY;
             PivoPes(alfa, retW, retH, out pivoX, out pivoY);
             byte[] png = Png.Encode(img);
@@ -508,7 +541,10 @@ namespace Motor2D
         // figura = furo novo da mascara, nao vao legitimo (braco/tronco,
         // entre pernas): restaura por difusao iterativa dos vizinhos.
         // Vao grande fica e o validar-poses acusa pelo limite proporcional.
-        public static int RestaurarFurosInternos(Bitmap img)
+        // preservarMagenta (--recorte-cor): componente transparente cercado
+        // cuja cor original e magenta de fundo e vao legitimo, nao furo de
+        // mascara - nao restaura, mesmo pequeno.
+        public static int RestaurarFurosInternos(Bitmap img, bool preservarMagenta = false)
         {
             int w = img.W, h = img.H;
             var fora = new bool[w * h];
@@ -538,6 +574,13 @@ namespace Motor2D
                         if (!fora[j] && !visto[j] && img.Px[j * 4 + 3] < 128) { visto[j] = true; fila.Enqueue(j); }
                 }
                 if (comp.Count > limite) continue; // vao legitimo ou dano grande: nao inventa pintura
+                if (preservarMagenta)
+                {
+                    int pxMagenta = 0;
+                    foreach (int idx in comp)
+                        if (EhMagentaDeFundo(img.Px[idx * 4], img.Px[idx * 4 + 1], img.Px[idx * 4 + 2])) pxMagenta++;
+                    if (pxMagenta * 2 > comp.Count) continue; // vao magenta: fica transparente
+                }
                 var dentro = new HashSet<int>(comp);
                 var pendentes = new List<int>(comp);
                 while (pendentes.Count > 0)
@@ -666,10 +709,16 @@ namespace Motor2D
         // extrair-folha <folha.png> --personagem nome --poses a,b,c --saida <pasta>
         //   [--pad 6] [--olhar esquerda|direita|frente] [--postura em-pe|...]
         //   [--mascara mascara.png] [--permitir-borda] [--sem-sombra]
-        //   [--defringe 1|2 | --sem-defringe]
+        //   [--defringe 1|2 | --sem-defringe] [--sem-ilhas] [--recorte-cor]
         // Defringe e passo obrigatorio da ingestao (travas 2.13.0): ligado
         // por padrao com erosao 1 em toda pose extraida, antes do hash.
         // --sem-defringe so pra asset cuja borda suave e pintura (glow).
+        // --sem-ilhas (opt-in): defringe sem a etapa de ilhas internas, que
+        // repinta claro legitimo cercado (tunica, olho, brilho); erosao,
+        // descontaminacao e despill de magenta continuam.
+        // --recorte-cor (opt-in, folha magenta): corta por cor o vao magenta
+        // cercado (sem PreencherBuracos/fechamento/entalhes retapando) e
+        // descontamina a borda rosa mesmo com --sem-defringe.
         // Ingestao completa (Bloco 4): checa as 4 bordas da folha bruta antes
         // do recorte (recusa figura cortada; --permitir-borda assume o corte),
         // alfa<10 zerado, padding declarado, hash no sidecar e folha de
@@ -680,11 +729,11 @@ namespace Motor2D
         // entradas em <saida>/<personagem>.poses.json (schema 1).
         public static int Executar(string[] args)
         {
-            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png] [--permitir-borda] [--sem-sombra] [--defringe 1|2|--sem-defringe]"); return 1; }
+            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png] [--permitir-borda] [--sem-sombra] [--defringe 1|2|--sem-defringe] [--sem-ilhas] [--recorte-cor]"); return 1; }
             string folhaPath = args[1], personagem = null, saida = null, olhar = null, postura = null, mascaraPath = null;
             var codigos = new List<string>();
             int pad = PadPadrao;
-            bool permitirBorda = false, semSombra = false;
+            bool permitirBorda = false, semSombra = false, semIlhas = false, recorteCor = false;
             int defringeErosao = 1; // padrao ligado; 0 = --sem-defringe
             for (int i = 2; i < args.Length; i++)
             {
@@ -699,6 +748,8 @@ namespace Motor2D
                 else if (args[i] == "--sem-sombra") semSombra = true;
                 else if (args[i] == "--defringe") defringeErosao = int.Parse(args[++i]);
                 else if (args[i] == "--sem-defringe") defringeErosao = 0;
+                else if (args[i] == "--sem-ilhas") semIlhas = true;
+                else if (args[i] == "--recorte-cor") recorteCor = true;
                 else { Console.WriteLine("ERRO: opcao desconhecida " + args[i]); return 1; }
             }
             if (personagem == null || saida == null || codigos.Count == 0)
@@ -707,27 +758,42 @@ namespace Motor2D
             { Console.WriteLine("ERRO: --olhar invalido"); return 1; }
             if (postura != null && postura != "em-pe" && postura != "sentado" && postura != "ajoelhado" && postura != "busto")
             { Console.WriteLine("ERRO: --postura invalida"); return 1; }
+            if (semIlhas && defringeErosao == 0)
+                Console.WriteLine("AVISO: --sem-ilhas sem efeito com --sem-defringe (ilhas e etapa do defringe)");
             var folha = Png.Load(folhaPath);
             Bitmap mascara = mascaraPath != null ? Png.Load(mascaraPath) : null;
-            int[] bordas = BordasTocadas(folha, mascara);
+            int[] bordas = BordasTocadas(folha, mascara, recorteCor);
             var tocadas = new List<string>();
             for (int i = 0; i < 4; i++) if (bordas[i] > 0) tocadas.Add(NomesBorda[i] + " (" + bordas[i] + "px)");
             if (tocadas.Count > 0 && permitirBorda)
                 Console.WriteLine("AVISO borda da folha: figura encostando em " + string.Join(", ", tocadas) + " - seguindo por --permitir-borda (corte assumido)");
             if (defringeErosao < 0 || defringeErosao > 2) { Console.WriteLine("ERRO: --defringe fora de 1..2 (ou --sem-defringe)"); return 1; }
-            var resultados = Extrair(folha, personagem, codigos, pad, mascara, permitirBorda, semSombra);
-            if (defringeErosao > 0)
-                foreach (var r in resultados)
+            var resultados = Extrair(folha, personagem, codigos, pad, mascara, permitirBorda, semSombra, recorteCor);
+            foreach (var r in resultados)
+            {
+                bool mexeu = false;
+                if (defringeErosao > 0)
                 {
                     int erodidos, descontaminados, ilhas, pxIlhas, despill;
-                    r.Img = Defringe.Aplicar(r.Img, defringeErosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill);
+                    r.Img = Defringe.Aplicar(r.Img, defringeErosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill, semIlhas);
                     if (semSombra) // --sem-sombra nao deixa veu: a erosao nao recria alfa<=80
                         for (int i = 3; i < r.Img.Px.Length; i += 4)
                             if (r.Img.Px[i] > 0 && r.Img.Px[i] <= 80) r.Img.Px[i] = 0;
+                    Console.WriteLine(r.Nome + ": defringe erosao " + defringeErosao + " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill + (semIlhas ? " semIlhas=sim" : ""));
+                    mexeu = true;
+                }
+                if (recorteCor)
+                {
+                    // descontaminacao de borda do recorte por cor: roda mesmo
+                    // com --sem-defringe, senao o contorno rosa fica na pose
+                    int pxBorda = Defringe.DescontaminarBordaMagenta(r.Img);
+                    Console.WriteLine(r.Nome + ": recorte-cor pxBordaDescontaminados=" + pxBorda);
+                    mexeu = true;
+                }
+                if (mexeu)
                     using (var sha = SHA256.Create())
                         r.HashPng = BitConverter.ToString(sha.ComputeHash(Png.Encode(r.Img))).Replace("-", "").ToLowerInvariant();
-                    Console.WriteLine(r.Nome + ": defringe erosao " + defringeErosao + " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill);
-                }
+            }
             string dirFolhas = Path.Combine(saida, "folhas");
             string dirPoses = Path.Combine(saida, "poses");
             Directory.CreateDirectory(dirFolhas);
@@ -822,11 +888,13 @@ namespace Motor2D
     //    deterministico). Halo rosa/branco vira cor da figura.
     // 3) Transparente total zera o RGB (bilinear nao sangra cor fantasma).
     // 4) Ilhas internas fechadas de cor de fundo removidas (31/12).
+    //    --sem-ilhas desliga so esta etapa (claro legitimo cercado nao e
+    //    repintado); erosao, descontaminacao e despill continuam.
     // Portao 1 obrigatorio: folha de contato sobre #1a1410 E magenta.
     // Nao usar em sprite de luz/glow: a borda suave dele E a pintura.
     static class Defringe
     {
-        public static Bitmap Aplicar(Bitmap src, int erosao, out int pxErodidos, out int pxDescontaminados, out int ilhasRemovidas, out int pxIlhas, out int pxDespill)
+        public static Bitmap Aplicar(Bitmap src, int erosao, out int pxErodidos, out int pxDescontaminados, out int ilhasRemovidas, out int pxIlhas, out int pxDespill, bool semIlhas = false)
         {
             if (erosao < 1 || erosao > 2) throw new ArgumentException("erosao fora de 1..2: " + erosao);
             int w = src.W, h = src.H;
@@ -943,7 +1011,10 @@ namespace Motor2D
             // cerdas). Se encosta em transparente, vira transparente
             // (fundo entre fibras); se esta cercado de opaco, repinta com
             // a cor opaca nao-clara mais proxima. Componente grande
-            // (>2% da imagem) e pintura legitima, nao mexe.
+            // (>2% da imagem) e pintura legitima, nao mexe. Claro legitimo
+            // pequeno cercado (tunica, olho) cai na mesma regra: e o caso
+            // do --sem-ilhas, que pula a etapa inteira.
+            if (!semIlhas)
             {
                 var claro = new bool[w * h];
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
@@ -1032,6 +1103,100 @@ namespace Motor2D
             }
             return dst;
         }
+
+        // Descontaminacao de borda do --recorte-cor: tira o contorno rosa
+        // que sobra na pose de folha magenta, inclusive com --sem-defringe
+        // (sem ela, a franja rosa da borda e do vao entra intacta).
+        // Semitransparente a <=4px do transparente puxa o RGB do opaco mais
+        // proximo; opaco a <=3px do transparente sofre despill (excesso
+        // min(R,B)-G cortado ate 8). Interior longe da borda nao muda, e
+        // alfa nao e tocado. Devolve px alterados.
+        public static int DescontaminarBordaMagenta(Bitmap img)
+        {
+            int w = img.W, h = img.H;
+            int[] dxs = { 1, -1, 0, 0 }, dys = { 0, 0, 1, -1 };
+            var distT = new int[w * h];
+            var distO = new int[w * h];
+            var fonte = new int[w * h];
+            for (int i = 0; i < w * h; i++) { distT[i] = -1; distO[i] = -1; fonte[i] = -1; }
+            var fila = new Queue<int>();
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                if (img.Px[img.Idx(x, y) + 3] == 0) { distT[y * w + x] = 0; fila.Enqueue(y * w + x); }
+            while (fila.Count > 0)
+            {
+                int idx = fila.Dequeue();
+                if (distT[idx] >= 4) continue;
+                int x = idx % w, y = idx / w;
+                for (int k = 0; k < 4; k++)
+                {
+                    int vx = x + dxs[k], vy = y + dys[k];
+                    if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                    int v = vy * w + vx;
+                    if (distT[v] >= 0) continue;
+                    distT[v] = distT[idx] + 1; fila.Enqueue(v);
+                }
+            }
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                if (img.Px[img.Idx(x, y) + 3] >= 250) { int idx = y * w + x; distO[idx] = 0; fonte[idx] = idx; fila.Enqueue(idx); }
+            while (fila.Count > 0)
+            {
+                int idx = fila.Dequeue();
+                if (distO[idx] >= 8) continue;
+                int x = idx % w, y = idx / w;
+                for (int k = 0; k < 4; k++)
+                {
+                    int vx = x + dxs[k], vy = y + dys[k];
+                    if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                    int v = vy * w + vx;
+                    if (distO[v] >= 0) continue;
+                    distO[v] = distO[idx] + 1; fonte[v] = fonte[idx]; fila.Enqueue(v);
+                }
+            }
+            // RGB original congelado: fonte lida da copia, nao do que ja mudou
+            var orig = (byte[])img.Px.Clone();
+            int alterados = 0;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int idx = y * w + x;
+                int i = img.Idx(x, y);
+                int alfa = img.Px[i + 3];
+                if (alfa == 0)
+                {
+                    // transparente encostado na figura com RGB magenta sangra
+                    // rosa no bilinear da escala: zera o RGB (alfa ja e 0)
+                    if (Math.Min(orig[i], orig[i + 2]) - orig[i + 1] > 60)
+                    {
+                        bool encosta = false;
+                        for (int k = 0; k < 4 && !encosta; k++)
+                        {
+                            int vx = x + dxs[k], vy = y + dys[k];
+                            if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+                            if (orig[(vy * w + vx) * 4 + 3] > 0) encosta = true;
+                        }
+                        if (encosta) { img.Px[i] = 0; img.Px[i + 1] = 0; img.Px[i + 2] = 0; alterados++; }
+                    }
+                    continue;
+                }
+                if (distT[idx] < 1 || distT[idx] > 4) continue;
+                int r = orig[i], g = orig[i + 1], b = orig[i + 2];
+                if (alfa < 250)
+                {
+                    int f = fonte[idx];
+                    if (f < 0 || distO[idx] > 8) continue;
+                    r = orig[f * 4]; g = orig[f * 4 + 1]; b = orig[f * 4 + 2];
+                }
+                else if (distT[idx] > 3) continue;
+                int excesso = Math.Min(r, b) - g;
+                if (excesso > 14) { int corte = excesso - 8; r = Math.Max(0, r - corte); b = Math.Max(0, b - corte); }
+                if (r != orig[i] || g != orig[i + 1] || b != orig[i + 2])
+                {
+                    img.Px[i] = (byte)r; img.Px[i + 1] = (byte)g; img.Px[i + 2] = (byte)b;
+                    alterados++;
+                }
+            }
+            return alterados;
+        }
+
         // Folha de contato do defringe: cada imagem sobre fundo escuro
         // #1a1410 (onde halo branco/rosa aparece) E sobre magenta (onde
         // buraco e placa aparecem), lado a lado.
@@ -1075,18 +1240,20 @@ namespace Motor2D
             }
             return folha;
         }
-        // CLI: defringe <png|pasta> [--erosao 1|2] [--contato pasta] [--saida pasta]
+        // CLI: defringe <png|pasta> [--erosao 1|2] [--sem-ilhas] [--contato pasta] [--saida pasta]
         // Sem --saida sobrescreve o PNG (passo de fabrica). Pasta = *.png do
         // primeiro nivel, sem as folhas de contato. Contato padrao: pasta do
         // arquivo (ou a propria pasta) em folha-contato-defringe.png.
         public static int Executar(string[] args)
         {
-            if (args.Length < 2) { Console.WriteLine("uso: Motor2D defringe <png|pasta> [--erosao 1|2] [--contato pasta] [--saida pasta]"); return 1; }
+            if (args.Length < 2) { Console.WriteLine("uso: Motor2D defringe <png|pasta> [--erosao 1|2] [--sem-ilhas] [--contato pasta] [--saida pasta]"); return 1; }
             string alvo = args[1], contatoDir = null, saidaDir = null;
             int erosao = 1;
+            bool semIlhas = false;
             for (int i = 2; i < args.Length; i++)
             {
                 if (args[i] == "--erosao") erosao = int.Parse(args[++i]);
+                else if (args[i] == "--sem-ilhas") semIlhas = true;
                 else if (args[i] == "--contato") contatoDir = args[++i];
                 else if (args[i] == "--saida") saidaDir = args[++i];
                 else { Console.WriteLine("ERRO: opcao desconhecida " + args[i]); return 1; }
@@ -1107,13 +1274,13 @@ namespace Motor2D
             {
                 var img = Png.Load(arq);
                 int erodidos, descontaminados, ilhas, pxIlhas, despill;
-                var limpa = Aplicar(img, erosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill);
+                var limpa = Aplicar(img, erosao, out erodidos, out descontaminados, out ilhas, out pxIlhas, out despill, semIlhas);
                 string destino = saidaDir != null ? Path.Combine(saidaDir, Path.GetFileName(arq)) : arq;
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destino)));
                 File.WriteAllBytes(destino, Png.Encode(limpa));
                 prontas.Add(limpa);
                 Console.WriteLine(Path.GetFileName(arq) + ": defringe erosao " + erosao +
-                    " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill + " -> " + destino);
+                    " pxErodidos=" + erodidos + " pxDescontaminados=" + descontaminados + " ilhasInternas=" + ilhas + " pxIlhas=" + pxIlhas + " pxDespill=" + despill + (semIlhas ? " semIlhas=sim" : "") + " -> " + destino);
             }
             string pastaContato = contatoDir ?? (Directory.Exists(alvo) ? alvo : Path.GetDirectoryName(Path.GetFullPath(alvo)));
             Directory.CreateDirectory(pastaContato);

@@ -11,7 +11,13 @@ using System.Threading;
 using System.Threading.Tasks;
 
 // Motor 2D - PROVA (secao 3 da arquitetura aprovada).
-// Um comando le um Markdown, escreve PNG e um MP4 mudo. Sem janela, sem editor.
+// Um comando le um Markdown, escreve PNG e um MP4. Sem janela, sem editor.
+// MP4 mudo e sem legenda por padrao; narracao/sfx/musica/legenda declarados
+// no roteiro (secao ## Audio = tempo absoluto, ou linhas na cena = tempo
+// local; sintaxe no cabecalho do Motor.cs) entram no mesmo render: mix
+// ffmpeg no tempo declarado + legenda.ass ao lado do cena.mp4 e stream
+// mov_text embutido. Conferir avisa pose 100% opaca (quadrado sem recorte);
+// no --estrito ela barra sem justificativa em aceitos.txt.
 // O filme e funcao pura do numero do quadro. Render em CPU, vizinho mais proximo,
 // um quadro por vez na memoria, sequencia PNG antes do MP4.
 
@@ -215,6 +221,8 @@ namespace Motor2D
                         }
                     case "render":
                         {
+                            // audio/legenda vem do roteiro (opt-in); sem declarar,
+                            // MP4 mudo como sempre. Ver sintaxe no Motor.cs.
                             string md = ResolverMd(args[1]), saida = null;
                             int largura = 1080, altura = 1920, atraso = 0, crf = 18, paralelismo = 0;
                             bool retomar = false, semLimite = false;

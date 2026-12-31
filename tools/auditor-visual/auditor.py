@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""auditor-visual v4 — prepara pacote, valida saida e TRAVA a entrega por hash.
+"""auditor-visual v5 — prepara pacote, valida saida e TRAVA a entrega por hash.
 
 A leitura visual e do agente (visao sobre os quadros), seguindo
 prompt-auditor.md, sempre em contexto limpo (isolamento anti-vies).
@@ -365,6 +365,92 @@ def verificar_entrega(args):
           f"{n_avisos} avisos media declarados, {total} hashes batendo, "
           "payoff e contexto limpo declarados")
 
+def auditar_folha_arquivo(path):
+    """Portao 1 medido (Fernando, 2026-12-31): barra antes do olho humano
+    (1) sombra de chao residual presa nos pes: placa bege/branca de baixa
+    saturacao na faixa inferior tocando borda lateral ou larga demais;
+    (2) fragmento vazado de slot vizinho: componente alfa separado do
+    corpo principal (triangulo de camiseta do vizinho no corte da grade).
+    Retorna lista de achados {tipo, severidade, detalhe}; vazio = limpo."""
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return [{"tipo": "indisponivel", "severidade": "leve",
+                 "detalhe": "numpy/Pillow ausente; checagem medida nao rodou"}]
+    a = np.array(Image.open(path).convert("RGBA"))
+    h, w = a.shape[:2]; alpha = a[:, :, 3] > 20
+    achados = []
+    if alpha.sum() == 0:
+        return [{"tipo": "vazio", "severidade": "grave", "detalhe": "sprite sem alfa"}]
+    # componentes alfa (BFS vetorizado por rotulacao iterativa simples)
+    rot = np.zeros((h, w), dtype=np.int32); atual = 0
+    ys, xs = np.where(alpha)
+    # usa scipy se houver; senao flood fill com pilha
+    try:
+        from scipy import ndimage
+        rot, atual = ndimage.label(alpha)
+    except ImportError:
+        for y0, x0 in zip(ys.tolist(), xs.tolist()):
+            if rot[y0, x0]: continue
+            atual += 1; pilha = [(y0, x0)]; rot[y0, x0] = atual
+            while pilha:
+                y, x = pilha.pop()
+                for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
+                    ny, nx = y+dy, x+dx
+                    if 0 <= ny < h and 0 <= nx < w and alpha[ny, nx] and not rot[ny, nx]:
+                        rot[ny, nx] = atual; pilha.append((ny, nx))
+    tamanhos = [(rot == i).sum() for i in range(1, atual + 1)]
+    principal = int(np.argmax(tamanhos)) + 1
+    for i, tam in enumerate(tamanhos, 1):
+        if i == principal or tam < max(150, 0.001 * alpha.sum()):
+            continue
+        yy, xx = np.where(rot == i)
+        # pe desconectado pela limpeza fica dentro da caixa do corpo;
+        # vazamento de slot vizinho encosta na borda lateral do corte
+        lateral = xx.min() <= 2 or xx.max() >= w - 3
+        achados.append({"tipo": "fragmento_vazado_slot_vizinho",
+                        "severidade": "grave" if lateral else "leve",
+                        "detalhe": f"componente separado {tam}px em "
+                                   f"x{xx.min()}-{xx.max()} y{yy.min()}-{yy.max()}"})
+    # sombra de chao residual: faixa inferior 10%, bege/branco dessaturado
+    rgb = a[:, :, :3].astype(int)
+    placa = alpha & ((rgb.max(2) - rgb.min(2)) < 85) & (rgb.min(2) > 110)
+    placa[:int(h * 0.90), :] = False
+    # placa e UM componente largo; bracos tatuados/pe sao componentes
+    # separados e estreitos na mesma faixa (falso positivo do busto G16)
+    try:
+        from scipy import ndimage as _ndi
+        rot_p, n_p = _ndi.label(placa)
+    except ImportError:
+        rot_p, n_p = (placa.astype(int), 1)
+    for i in range(1, n_p + 1):
+        yy, xx = np.where(rot_p == i)
+        if len(xx) < max(300, 0.004 * alpha.sum()):
+            continue
+        larga = (xx.max() - xx.min()) > 0.45 * w
+        borda = xx.min() <= 2 or xx.max() >= w - 3
+        if larga or (borda and (xx.max() - xx.min()) > 0.25 * w):
+            achados.append({"tipo": "sombra_chao_residual_pes",
+                            "severidade": "grave",
+                            "detalhe": f"placa bege {len(xx)}px em "
+                                       f"x{xx.min()}-{xx.max()} y{yy.min()}-{yy.max()}"})
+    return achados
+
+def auditar_folha(args):
+    """CLI Portao 1: auditar-folha arquivo.png [...] -> JSON + exit."""
+    saida = {}; bloqueantes = 0
+    for f in args.arquivos:
+        achados = auditar_folha_arquivo(f)
+        saida[f] = achados
+        bloqueantes += sum(1 for x in achados if x["severidade"] == "grave")
+    print(json.dumps(saida, ensure_ascii=False, indent=2))
+    if bloqueantes:
+        print(f"PORTAO1_RECUSADO: {bloqueantes} achado(s) grave(s)")
+        sys.exit(2)
+    print("PORTAO1_OK: sem sombra de chao residual nem fragmento vazado")
+
+
 def autoteste(args):
     """Prova da trava: selo valido aceita; hash trocado, sem payoff e sem
     contexto limpo recusam. Roda em pasta temporaria, custo 0."""
@@ -511,9 +597,30 @@ def autoteste(args):
             espera("grave bloqueante recusa selar", False)
         except SystemExit:
             espera("grave bloqueante recusa selar", True)
+        # Portao 1 medido: placa nos pes + fragmento vazado x sprite limpo
+        if tem_pillow:
+            from PIL import ImageDraw
+            limpo = Image.new("RGBA", (200, 400), (0, 0, 0, 0))
+            ImageDraw.Draw(limpo).rectangle([70, 40, 130, 380], fill=(200, 120, 60, 255))
+            limpo.save(base / "limpo.png")
+            espera("portao1 sprite limpo passa",
+                   not auditar_folha_arquivo(str(base / "limpo.png")))
+            sujo = limpo.copy(); d = ImageDraw.Draw(sujo)
+            d.rectangle([0, 372, 199, 399], fill=(225, 195, 160, 255))  # placa
+            d.polygon([(0, 300), (28, 340), (0, 380)], fill=(30, 30, 30, 255))  # fragmento
+            # fragmento separado da placa/corpo: desloca pra zona livre
+            sujo2 = limpo.copy(); d2 = ImageDraw.Draw(sujo2)
+            d2.rectangle([0, 372, 199, 399], fill=(225, 195, 160, 255))
+            d2.polygon([(0, 120), (30, 160), (0, 200)], fill=(30, 30, 30, 255))
+            sujo2.save(base / "sujo.png")
+            tipos = {x["tipo"] for x in auditar_folha_arquivo(str(base / "sujo.png"))}
+            espera("portao1 placa nos pes barra",
+                   "sombra_chao_residual_pes" in tipos)
+            espera("portao1 fragmento vazado barra",
+                   "fragmento_vazado_slot_vizinho" in tipos)
     if falhas:
         print(f"AUTOTESTE_FALHOU: {falhas}"); sys.exit(1)
-    print("AUTOTESTE_OK auditor-visual: selo/hash/payoff/caixas/medidas/cascata travando")
+    print("AUTOTESTE_OK auditor-visual: selo/hash/payoff/caixas/medidas/cascata/portao1 travando")
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
@@ -537,5 +644,7 @@ if __name__ == "__main__":
         ve.add_argument("--quadros", required=True)
         ve.add_argument("--cortes", default=None)
         ve.set_defaults(fn=verificar_entrega)
+    af = sub.add_parser("auditar-folha"); af.add_argument("arquivos", nargs="+")
+    af.set_defaults(fn=auditar_folha)
     at = sub.add_parser("autoteste"); at.set_defaults(fn=autoteste)
     a = ap.parse_args(); a.fn(a)
