@@ -437,6 +437,8 @@ namespace Motor2D
         // "- locacao: nome" + "- usa: a, b" (ou "usa: todos") instancia os
         // itens da locacao como trilhas na posicao de mundo declarada.
         public bool TravasEstritas;
+        public bool ContinuidadeEstrita; public string Luz; public string Beat;
+        public string TransicaoLuzMotivo; public string EixoMotivo; public string RepeticaoPoseMotivo; // excecoes declarativas S3, motivo obrigatorio
         public string LocacaoNome;
         public List<string> UsaLocacao; // null = todos os itens
         public Dictionary<string,int> AcendeCena = new Dictionary<string,int>(); // "- acende: candeia 18q" estado por cena (item nasce aceso; cena do acendimento declara o quadro)
@@ -534,6 +536,7 @@ namespace Motor2D
         public List<string> Erros = new List<string>();
         public List<string> Avisos = new List<string>();
         public List<string> ErrosEstritos = new List<string>(); // aviso fora do estrito, erro no --estrito (sem aceitos.txt)
+        public List<string> BeatsObrigatorios = new List<string>(); public List<string> BeatsOpcionais = new List<string>();
         public Dictionary<string, Locacao> Locacoes = new Dictionary<string, Locacao>();
     }
 
@@ -1044,6 +1047,14 @@ namespace Motor2D
                 else if (v == "normais") cena.TravasEstritas = false;
                 else throw new Exception("travas invalido (estritas ou normais)");
             }
+            else if (c.StartsWith("continuidade:")) { if (c.Substring(13).Trim()=="estrita") cena.ContinuidadeEstrita=true; else throw new Exception("continuidade invalida (estrita)"); }
+            else if (c.StartsWith("luz:")) { string v=c.Substring(4).Trim(); if(v=="dia"||v=="noite") cena.Luz=v; else throw new Exception("luz invalida (dia ou noite)"); }
+            else if (c.StartsWith("beat:")) cena.Beat = c.Substring(5).Trim();
+            else if (c.StartsWith("beats_obrigatorios:")) { foreach(string bt in c.Substring(19).Split(',')) ep.BeatsObrigatorios.Add(bt.Trim()); }
+            else if (c.StartsWith("beats_opcionais:")) { foreach(string bt in c.Substring(16).Split(',')) ep.BeatsOpcionais.Add(bt.Trim()); }
+            else if (c.StartsWith("transicaoLuz:")) { string v=c.Substring(13).Trim(); if(!v.StartsWith("intencional motivo ")||v.Length<20) throw new Exception("transicaoLuz exige: intencional motivo <texto>"); cena.TransicaoLuzMotivo=v.Substring(19); }
+            else if (c.StartsWith("eixo:")) { string v=c.Substring(5).Trim(); if(!v.StartsWith("atravessado motivo ")||v.Length<20) throw new Exception("eixo exige: atravessado motivo <texto>"); cena.EixoMotivo=v.Substring(19); }
+            else if (c.StartsWith("repeticaoPose:")) { string v=c.Substring(14).Trim(); if(!v.StartsWith("intencional motivo ")||v.Length<20) throw new Exception("repeticaoPose exige: intencional motivo <texto>"); cena.RepeticaoPoseMotivo=v.Substring(19); }
             else if (c.StartsWith("locacao:"))
             {
                 cena.LocacaoNome = c.Substring(8).Trim();
@@ -1742,6 +1753,7 @@ namespace Motor2D
                 deslocGlobal += cena.Duracao;
                 if (cena.TransicaoTipo == "crossfade") deslocGlobal -= cena.TransicaoQuadros;
             }
+            Continuidade.Verificar(ep);
         }
         static bool TemVarianteBoca(Episodio ep, string personagem, string sufixo)
         {

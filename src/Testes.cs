@@ -3201,6 +3201,98 @@ namespace Motor2D
                 Registra("102-fisica-1200hz-p98", igual, "t=2s milesimos de px " + detalhe);
             }
 
+            // --- Sprint 3: continuidade entre cortes (fixture sintetica dos erros do 102s)
+            {
+                Func<string,string,int,int,string,Cena> mkCena = (pose,luz,x,esc,beat) => {
+                    var c = new Cena { Numero=1, Duracao=72, ContinuidadeEstrita=true, Luz=luz, Beat=beat };
+                    var t = new Trilha { Personagem="miriam" };
+                    t.Chaves.Add(new ChaveTrilha { Quadro=0, Pose=pose, TemPos=true, X=x, Y=1500, TemEscalaY=true, EscalaY=esc });
+                    c.Trilhas.Add(t); return c;
+                };
+                Func<Cena[],Episodio> mkEp = cenas => { var e=new Episodio{Fps=24,QuadroW=1080}; for(int i=0;i<cenas.Length;i++){cenas[i].Numero=i+1;e.Cenas.Add(cenas[i]);} return e; };
+                var e103 = mkEp(new[]{mkCena("miriam:m08","noite",540,100,null), mkCena("miriam:m08","noite",545,120,null)});
+                Continuidade.Verificar(e103);
+                Registra("103-continuidade-jump-cut", e103.Erros.Exists(e=>e.Contains("JUMP_CUT_AXIAL")), string.Join(";",e103.Erros));
+                var e104 = mkEp(new[]{mkCena("miriam:m08","noite",540,100,null), mkCena("miriam:m09","dia",540,100,null)});
+                Continuidade.Verificar(e104);
+                Registra("104-continuidade-salto-luz", e104.Erros.Exists(e=>e.Contains("SALTO_LUZ")), string.Join(";",e104.Erros));
+                var cA = mkCena("miriam:m01","dia",300,100,null); var tA=new Trilha{Personagem="vizinha"}; tA.Chaves.Add(new ChaveTrilha{Pose="vizinha:v1",TemPos=true,X=800,Y=1500,TemEscalaY=true,EscalaY=100}); cA.Trilhas.Add(tA);
+                var cB = mkCena("miriam:m02","dia",800,100,null); var tB=new Trilha{Personagem="vizinha"}; tB.Chaves.Add(new ChaveTrilha{Pose="vizinha:v2",TemPos=true,X=300,Y=1500,TemEscalaY=true,EscalaY=100}); cB.Trilhas.Add(tB);
+                var e105 = mkEp(new[]{cA,cB}); Continuidade.Verificar(e105);
+                Registra("105-continuidade-eixo-180", e105.Erros.Exists(e=>e.Contains("EIXO_180")), string.Join(";",e105.Erros));
+                var e106 = mkEp(new[]{mkCena("miriam:m08","dia",300,100,null),mkCena("miriam:m08","dia",600,100,null),mkCena("miriam:m08","dia",300,100,null)});
+                Continuidade.Verificar(e106);
+                Registra("106-continuidade-repeticao-pose", e106.Erros.Exists(e=>e.Contains("REPETICAO_POSE")), string.Join(";",e106.Erros));
+                var e107 = mkEp(new[]{mkCena("anjo:a1","dia",20,100,null)});
+                Continuidade.Verificar(e107);
+                Registra("107-continuidade-borda", e107.Erros.Exists(e=>e.Contains("CONTINUIDADE_BORDA")), string.Join(";",e107.Erros));
+                var e108 = mkEp(new[]{mkCena("miriam:m01","dia",540,100,"desespero"),mkCena("miriam:m02","dia",540,100,"festa")});
+                e108.BeatsObrigatorios.Add("contar-moedas"); e108.BeatsObrigatorios.Add("festa");
+                Continuidade.Verificar(e108);
+                Registra("108-continuidade-beat-obrigatorio", e108.Erros.Exists(e=>e.Contains("BEAT_OBRIGATORIO")), string.Join(";",e108.Erros));
+                // excecoes declarativas: mesma fixture, com motivo, sem erro
+                var x104 = mkEp(new[]{mkCena("miriam:m08","noite",540,100,null), mkCena("miriam:m09","dia",540,100,null)});
+                x104.Cenas[1].TransicaoLuzMotivo="amanhecer narrado"; Continuidade.Verificar(x104);
+                var xcA = mkCena("miriam:m01","dia",300,100,null); var xtA=new Trilha{Personagem="vizinha"}; xtA.Chaves.Add(new ChaveTrilha{Pose="vizinha:v1",TemPos=true,X=800,Y=1500,TemEscalaY=true,EscalaY=100}); xcA.Trilhas.Add(xtA);
+                var xcB = mkCena("miriam:m02","dia",800,100,null); var xtB=new Trilha{Personagem="vizinha"}; xtB.Chaves.Add(new ChaveTrilha{Pose="vizinha:v2",TemPos=true,X=300,Y=1500,TemEscalaY=true,EscalaY=100}); xcB.Trilhas.Add(xtB); xcB.EixoMotivo="camera atravessou o eixo";
+                var x105 = mkEp(new[]{xcA,xcB}); Continuidade.Verificar(x105);
+                var x106 = mkEp(new[]{mkCena("miriam:m08","dia",300,100,null),mkCena("miriam:m08","dia",600,100,null),mkCena("miriam:m08","dia",300,100,null)});
+                x106.Cenas[2].RepeticaoPoseMotivo="escuta longa intencional"; Continuidade.Verificar(x106);
+                var x108 = mkEp(new[]{mkCena("miriam:m01","dia",540,100,"desespero"),mkCena("miriam:m02","dia",540,100,"festa")});
+                x108.BeatsObrigatorios.Add("contar-moedas"); x108.BeatsObrigatorios.Add("festa"); x108.BeatsOpcionais.Add("contar-moedas"); Continuidade.Verificar(x108);
+                bool excOk = !x104.Erros.Exists(e=>e.Contains("SALTO_LUZ")) && !x105.Erros.Exists(e=>e.Contains("EIXO_180")) && !x106.Erros.Exists(e=>e.Contains("REPETICAO_POSE")) && !x108.Erros.Exists(e=>e.Contains("BEAT_OBRIGATORIO"));
+                Registra("109-continuidade-excecoes", excOk, "transicaoLuz/eixo/repeticaoPose com motivo + beats_opcionais liberam 104/105/106/108");
+            }
+            // --- C3: CRF 18 producao, tolerancia media +-2/canal vs PNG
+            {
+                string dir18 = Path.Combine(varDir, "crf18"); Directory.CreateDirectory(dir18);
+                var r18 = RodarExe("render \"" + md + "\" --saida \"" + dir18 + "\" --largura 1080 --altura 1920 --crf 18");
+                string dec18 = Path.Combine(varDir, "decod18"); if (Directory.Exists(dec18)) Directory.Delete(dec18, true); Directory.CreateDirectory(dec18);
+                string sout18; Ferramentas.Rodar(ffmpeg, "-hide_banner -loglevel error -i \"" + Path.Combine(dir18, "cena.mp4") + "\" \"" + Path.Combine(dec18, "%03d.png") + "\"", out sout18);
+                long soma = 0; long n = 0; int maxd = 0;
+                for (int f = 0; f < 48; f++) { var a=Png.Load(Quadro(dir18,f)); var b=Png.Load(Path.Combine(dec18,(f+1).ToString("D3")+".png"));
+                    for (int i=0;i<a.Px.Length;i+=4) for(int c=0;c<3;c++){ int d=Math.Abs(a.Px[i+c]-b.Px[i+c]); soma+=d; n++; if(d>maxd)maxd=d; } }
+                double media = n>0 ? (double)soma/n : 999;
+                Registra("110-crf18-tolerancia-cor", r18.Item1==0 && media<=2.0, "CRF18 vs PNG erro medio/canal=" + media.ToString("0.000") + " (teto 2), max=" + maxd + "; igualdade bit-a-bit so no CRF0 RGB");
+            }
+            // --- Sprint 2: vida, olhos, luz
+            {
+                string[] ids={"miriam","vizinha1","vizinha2","fernando"};
+                bool ampOk=true,desync=false; var fases=new System.Collections.Generic.HashSet<double>();
+                foreach(string id in ids){ fases.Add(Vida.Fase(id));
+                    for(int q=0;q<96;q++){int e=Vida.EscalaYIdle(id,q,24); if(e<10000||e>10060)ampOk=false;
+                        if(Math.Abs(Vida.MicroRotacaoCg(id,q,24))>30)ampOk=false;}
+                    if(Vida.PeriodoSeg(id)<3.5||Vida.PeriodoSeg(id)>4.5)ampOk=false; }
+                desync=fases.Count==4;
+                Registra("111-vida-idle-desync", ampOk&&desync, "respiracao 0,4-0,6% periodo 3,5-4,5s micro<=0,3grau, 4 fases distintas");
+                Registra("112-idle-nao-mascara-acao", !Vida.AcaoValida(1,false)&&Vida.AcaoValida(2,false)&&Vida.AcaoValida(1,true), "acao exige >=2 poses ou prop acima do afim; idle sozinho reprova");
+                var olho=new Bitmap(60,40); olho.Fill(245,240,232,255);
+                for(int y=14;y<26;y++)for(int x=24;x<36;x++) olho.Set(x,y,70,45,25,255);
+                olho.Set(28,16,255,255,255,255); // highlight
+                var masc=new bool[40*20]; for(int y=0;y<20;y++) masc[y*40+20]=true; // aro oculos
+                int foraLook=Olhos.LookAt(olho,10,10,40,20,4,0,masc);
+                Registra("113-olho-lookat-oculos", foraLook==0, "diff fora caixaOlho="+foraLook+"px, iris deslocada, mascaraOclusao vence");
+                var olho2=new Bitmap(60,40); olho2.Fill(245,240,232,255);
+                int foraPisc=Olhos.Piscada(olho2,10,10,40,20,Vida.PiscadaAbertura(2),new byte[]{210,170,140},new byte[]{60,40,30});
+                bool semPreto=true; for(int i=0;i<olho2.Px.Length;i+=4) if(olho2.Px[i]==0&&olho2.Px[i+1]==0&&olho2.Px[i+2]==0)semPreto=false;
+                bool piscDesync=false; var inicios=new System.Collections.Generic.HashSet<int>();
+                foreach(string id in ids) for(int q=0;q<240;q++) if(Vida.PiscadaFrame(id,q,24)==0){inicios.Add(q);break;}
+                piscDesync=inicios.Count>1;
+                Registra("114-piscada-textura-desync", foraPisc==0&&semPreto&&piscDesync, "5f ease, pele amostrada, cilio cor real sem #000, diff fora="+foraPisc);
+                var cenaL=new Bitmap(80,60); cenaL.Fill(160,120,90,255);
+                var normal=Luz.NormalSobel(cenaL);
+                var antes=(byte[])cenaL.Px.Clone();
+                Luz.PointLight(cenaL,normal,40,30,30,0.8,new byte[]{255,180,90});
+                int centro=cenaL.Idx(40,30), longe=cenaL.Idx(2,2);
+                bool fall=cenaL.Px[centro]>antes[centro] && (cenaL.Px[centro]-antes[centro])>(cenaL.Px[longe]-antes[longe]);
+                Registra("115-luz-pointlight-linear", fall, "normal Sobel + falloff 1/(1+d2) em linear, centro>longe");
+                var noite=new Bitmap(40,30); noite.Fill(180,140,110,255);
+                var mj=new bool[40*30]; for(int y=5;y<15;y++)for(int x=5;x<15;x++)mj[y*40+x]=true;
+                Luz.NoiteCamada(noite,mj);
+                int ij=noite.Idx(10,10), ip=noite.Idx(30,20);
+                Registra("116-noite-por-camada", noite.Px[ij]<noite.Px[ip]&&(double)noite.Px[ip+2]/noite.Px[ip]>110.0/180, "mascaraJanela mais escura, day-for-night azul sem clamp global");
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }

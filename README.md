@@ -442,3 +442,12 @@ MIT — veja `LICENSE`.
 - Pilha de composição: fundo/parallax → sombra assada/procedural/recorte → atores/props (ordem do roteiro ou ordem: pe) → tint de cena → sub-peças → halo/partículas/luminoso aditivos → vinheta → desfoque de camada.
 - Parallax legado × Z: parallax NÃO é convertido automaticamente; caminho legado intacto (offset = parallax/100 do pan). Equivalência de leitura/migração: parallax 0 = fundo distante (Z grande), 50 = fundo (Z>0), 100 = plano do ator (Z=0), 160–200 = frente (Z<0). Cena v3 declara Z/DistanciaCamera explicitamente; sem declaração, vale parallax legado.
 - Câmera 2.5D/Y-Scale/porta/física: critérios 86–95 e 102; double fora da física determinístico só na mesma arquitetura IEEE 754, cross-platform float não garantido.
+
+## Sprint 3 + Sprint 2 v3 (31/12/2026)
+- Continuidade estrita (`- continuidade: estrita`): jump-cut axial, salto noite→dia, eixo 180°, repetição de pose, borda sem sangria e beats obrigatórios viram erro nomeado (103–108).
+- Exceções declarativas com motivo obrigatório (109): `- transicaoLuz: intencional motivo <texto>`, `- eixo: atravessado motivo <texto>`, `- repeticaoPose: intencional motivo <texto>`, `- beats_opcionais: a, b`.
+- CRF 18 produção: erro médio de cor ≤2/canal vs PNG (110); igualdade bit-a-bit só no take CRF 0 RGB. Sem promessa de quadro decodificado igual ao PNG no modo produção.
+- Vida idle: respiração scale-Y 0,4–0,6%, período 3,5–4,5s, micro-rotação ±0,3°, desync por hash do ID (111); idle não mascara ação, que exige ≥2 poses ou prop acima do afim (112).
+- Olhos: lookAt desloca só íris/pupila na caixa, preservando pintura/highlight, `mascaraOclusaoFrente` (aros) vence, diff 0 fora da caixa (113); piscada 5 frames ease com textura de pele amostrada, sombra orbital e cílios na cor real, sem traço #000, desync (114).
+- Luz: normal Sobel + point light falloff 1/(1+d²) somada em RGB linear (115); noite por camada com `mascaraJanela` e day-for-night azul-ardósia sem clamp global (116).
+- Critérios 73 e 85 nunca existiram: 104 do S1 = 85 registros legados (IDs 0–84 sem 73, com 0 duplicado em 0-conferencia/0-render) + 19 novos.
