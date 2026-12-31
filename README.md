@@ -49,6 +49,48 @@ Recursos de câmera e movimento:
   fixo, determinístico). O padrão continua vizinho, bit a bit. No
   suave, a conferência pode pedir 1 px de folga onde a janela encosta
   na borda do cenário
+- **amostragem por área**: `- amostragem: area` tira a média da pegada
+  do pixel de saída na fonte (redução sem serrilhado nem fervilhar em
+  micro-movimento de centigraus). No A/B da prova (critério 65, listras
+  de 4px em escala 40 girando 0,4° por desenho, 9 desenhos 540×960):
+  fervilhar vizinho 6,1 × suave 6,1 × área 1,0; serrilhado 29,4 ×
+  25,6 × 5,1; tempo 35 ms × 98 ms × 401 ms. O padrão continua vizinho
+  pela compatibilidade bit a bit; cena de maquete com micro-movimento
+  declara `area` e paga o custo só nela
+- **multiplano com desfoque de lente**: camadas `plano frente` com
+  parallax acima de 100 passam na frente dos atores (batente, pote,
+  ramo na borda), o palco fica em 100 e o fundo abaixo; qualquer
+  camada ou trilha aceita `desfoque N` (raio em px) — box blur
+  separável de 3 passadas com alfa pré-multiplicado, cacheado por
+  imagem+raio, então camada estática desfoca uma vez e o render
+  paralelo mantém o ganho
+- **sombra de recorte papercraft**: `- sombra: recorte` na cena (ou na
+  trilha, vencendo a cena) desenha a silhueta da pintura deslocada
+  (+10,+4 px), alfa baixo, presa ao chão — não gira com a inclinação
+  nem sobe com o bob. Convive com a elipse `procedural` e com a
+  assada no PNG; é a sombra que vende o papel sobre o cenário
+- **luz da cena**: `- tint: 255 180 90 12` aplica multiply da cor
+  ambiente nos atores (força em %, uso típico 5–15), `- vinheta: 18`
+  escurece as bordas como lente, e a trilha de um prop pode declarar
+  `- halo: 255 200 100 300 120 seed 7`: luz radial aditiva no pivô
+  (a candeia), com tremor determinístico por seed
+- **poeira no feixe**: `- particulas: poeira 120 seed 9 area 200 400
+  680 900 raio 3 alfa 90` — partículas determinísticas por seed com
+  drift lento e contínuo (sem tremor de stop-motion, sem boil),
+  círculos suaves aditivos; mesma seed, mesmo filme
+- **prop preso à mão**: `- preso: miriam.mao atraso 2` na trilha do
+  prop; a âncora mora no sidecar da pose do dono
+  (`"ancoras": {"mao": {"x": 180, "y": 150}}`) e as chaves do prop
+  viram deslocamento dela. O atraso é o follow-through: a âncora é
+  avaliada N quadros atrás
+- **macro rolar**: `- 0q..48q rolar de 200 1600 ate 820 1600 raio 40
+  pose moeda:a` — prop redondo rola pelo chão sem deslizar: o giro
+  acumulado é distância/raio, sem teto de ±360° (só nessa macro);
+  `de`/`ate` são o ponto de contato com o chão
+- **piscada**: `- piscada: sim seed 42` na trilha troca pra variante
+  `pose+olhos-fechados` por um desenho, em intervalos de 2,5–5 s
+  sorteados pela seed do personagem; sem a variante, não pisca e a
+  conferência avisa
 - **camada espelhada**: `- fundo: cenarios/encosta.png parallax 100 espelho sim`
   lê o bitmap invertido, sem gerar PNG novo
 - **aviso de espelho em personagem**: personagem espelhado não é erro,
@@ -284,7 +326,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 58 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 65 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com

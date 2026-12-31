@@ -52,6 +52,13 @@ using System.Threading.Tasks;
 // fora da base (marca pra revisao), tira franja de 1px e restaura furo
 // interno da folha; prancha de QA em 1080p amostrando marcos e cortes com
 // pivo/chao desenhados e checagens automaticas (defeito = saida 3).
+// Etapa 4 Bloco 5 (Acabamento/maquete, 2026-12-30): sombra de recorte
+// papercraft (silhueta deslocada presa ao chao), tint multiply por cena +
+// halo aditivo com tremor por seed + vinheta, prop preso a ancora do dono
+// (preso: nome.mao, atraso = follow-through), macro rolar (moeda, giro sem
+// teto), piscada +olhos-fechados por seed, multiplano com desfoque por
+// camada/prop (box blur separavel 3 passadas cacheado), particulas de
+// poeira deterministicas por seed e amostragem "area" (media da pegada).
 // Tudo opt-in: roteiro e sidecar sem os campos novos renderizam como antes.
 
 namespace Motor2D
@@ -59,7 +66,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.7.0"; // Bloco 4 (Assets e QA): bordas da folha bruta no extrator, ingestao completa + contato magenta, limpeza figura toda/revisao/franja/furos, prancha QA 1080p
+        public const string Versao = "2.8.0"; // Bloco 5 (Acabamento/maquete): sombra recorte, tint+halo+vinheta, prop preso/rolar, piscada, desfoque multiplano, particulas, amostragem area
     }
 
     // ============================== BITMAP ==============================
@@ -275,11 +282,13 @@ namespace Motor2D
         public bool TemOpacidade; public int Opacidade; // 0..100, ausente = 100 (fade do Vigia)
         public bool TemAltura; public int Altura; // px acima do chao (bob/salto): o corpo sobe, a sombra procedural fica no chao
         public string Easing;          // null = ausente
+        public bool Rolando;           // giro gerado pela macro rolar: sem teto de +-360
     }
     sealed class ChaveCamera { public int Quadro; public int X, Y; public bool TemZoom; public int Zoom; public string Easing; }
     sealed class Camada
     {
         public string Nome; public string Caminho; public int Parallax; public bool Espelho;
+        public int Desfoque; // raio px do desfoque de lente (0 = nitido)
         public string Plano; // "frente" desenha depois dos personagens; "fundo" antes; null = pelo nome (frente/primeiro_plano = frente)
         public bool EhFrente { get { return Plano == "frente" || (Plano == null && (Nome == "frente" || Nome == "primeiro_plano")); } }
     }
@@ -300,6 +309,8 @@ namespace Motor2D
         public int ThetaMaxCg;      // inclinacao maxima do pendulo, centigraus
         // troca
         public string PoseAlvo;     // pose nova no quadro da troca (Inicio == Fim)
+        // rolar
+        public int Raio;            // raio do prop em px do mestre (contato com o chao)
         // respirar
         public int Ciclo = 0;           // quadros por ciclo; 0 = padrao em segundos (8/3 s = 64q a 24fps)
         public int AmplitudePermil = 5; // 5 = 0,5% de escala-y
@@ -308,6 +319,12 @@ namespace Motor2D
     {
         public string Personagem; public string Ancora;
         public string OlhaPara; // "olha: nome" - trava de eyeline contra o gaze da pose
+        // acabamento (Bloco 5), tudo opt-in
+        public string SombraModo;      // null = o da cena; assada|nao|procedural|recorte
+        public int Desfoque;           // raio px (prop/personagem fora de foco)
+        public string PresoNome, PresoAncora; public int PresoAtraso; // preso: nome.mao [atraso N]
+        public bool Piscada; public int PiscadaSeed; // variante +olhos-fechados por seed
+        public bool TemHalo; public int HaloR, HaloG, HaloB, HaloRaio, HaloAlfa, HaloSeed;
         public List<ChaveTrilha> Chaves = new List<ChaveTrilha>();
         public List<MacroTrilha> Macros = new List<MacroTrilha>();
         // trechos de macro caminhar ja expandidos: o medidor nao chama de deslize
@@ -320,7 +337,11 @@ namespace Motor2D
     {
         public int Numero;
         public string Exposicao = "twos";
-        public string Amostragem = "vizinho"; // "vizinho" (padrao, bit a bit) ou "suave" (bilinear)
+        public string Amostragem = "vizinho"; // vizinho (padrao) | suave (bilinear) | area (media da pegada)
+        public int TintR, TintG, TintB, TintForca; // tint multiply nos atores (forca %; 0 = sem tint)
+        public int Vinheta; // % de escurecimento optico nas bordas (0 = sem)
+        public int PartQtd, PartSeed, PartRaio = 3, PartAlfa = 60; // poeira deterministica
+        public int PartX, PartY, PartW, PartH; // area das particulas (0 = quadro todo)
         public bool Sombra = true; // legado: false = sombra desligada
         public string SombraModo = "assada"; // assada (padrao) | nao (groundShadow:false) | procedural (elipse do motor presa ao chao)
         public bool OrdemPe; // "ordem: pe" desenha trilhas ordenadas pelo pe (footY), estavel
@@ -361,6 +382,7 @@ namespace Motor2D
         public int PeApoioX = -1, PeApoioY = -1; // pe de apoio em px do PNG
         public int FatorPoseBasePermil = 1000; // multiplicador de escala herdado da poseBase
         public int CaixaMinX, CaixaMinY, CaixaMaxX, CaixaMaxY; // caixa opaca, calculada na carga
+        public Dictionary<string, int[]> Ancoras = new Dictionary<string, int[]>(); // "mao" -> {x,y} px do PNG
         public string GazeEfetivo { get { return Gaze ?? Olhar; } }
     }
     // Sidecar de cenario (<nome-da-camada>.cenario.json ao lado do PNG da
@@ -653,7 +675,8 @@ namespace Motor2D
                 if (v == "sim" || v == "assada") cena.SombraModo = "assada";
                 else if (v == "nao") cena.SombraModo = "nao";
                 else if (v == "procedural") cena.SombraModo = "procedural";
-                else throw new Exception("sombra invalida (sim, nao ou procedural)");
+                else if (v == "recorte") cena.SombraModo = "recorte";
+                else throw new Exception("sombra invalida (sim, nao, procedural ou recorte)");
                 cena.Sombra = cena.SombraModo != "nao";
             }
             else if (c.StartsWith("groundShadow:"))
@@ -662,7 +685,8 @@ namespace Motor2D
                 if (v == "false" || v == "nao") cena.SombraModo = "nao";
                 else if (v == "true" || v == "sim") cena.SombraModo = "assada";
                 else if (v == "procedural") cena.SombraModo = "procedural";
-                else throw new Exception("groundShadow invalido (true, false ou procedural)");
+                else if (v == "recorte") cena.SombraModo = "recorte";
+                else throw new Exception("groundShadow invalido (true, false, procedural ou recorte)");
                 cena.Sombra = cena.SombraModo != "nao";
             }
             else if (c.StartsWith("ordem:"))
@@ -678,7 +702,38 @@ namespace Motor2D
                 if (v == "terrestre" || v == "aereo") cena.ChaoTipo = v;
                 else throw new Exception("chao invalido (terrestre ou aereo)");
             }
-            else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave") throw new Exception("amostragem invalida (vizinho ou suave)"); }
+            else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave" && cena.Amostragem != "area") throw new Exception("amostragem invalida (vizinho, suave ou area)"); }
+            else if (c.StartsWith("tint:"))
+            {
+                var p = c.Substring(5).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length != 4) throw new Exception("tint mal formado (tint: R G B forca%)");
+                cena.TintR = int.Parse(p[0]); cena.TintG = int.Parse(p[1]); cena.TintB = int.Parse(p[2]); cena.TintForca = int.Parse(p[3]);
+                if (cena.TintR < 0 || cena.TintR > 255 || cena.TintG < 0 || cena.TintG > 255 || cena.TintB < 0 || cena.TintB > 255 || cena.TintForca < 0 || cena.TintForca > 50)
+                    throw new Exception("tint fora da faixa (cor 0..255, forca 0..50; o uso e 5..15)");
+            }
+            else if (c.StartsWith("vinheta:"))
+            {
+                cena.Vinheta = int.Parse(c.Substring(8).Trim());
+                if (cena.Vinheta < 0 || cena.Vinheta > 60) throw new Exception("vinheta fora de 0..60 (%)");
+            }
+            else if (c.StartsWith("particulas:"))
+            {
+                // particulas: poeira N seed S [area x y w h] [raio R] [alfa A]
+                var p = c.Substring(11).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length < 4 || p[0] != "poeira") throw new Exception("particulas mal formadas (particulas: poeira N seed S)");
+                cena.PartQtd = int.Parse(p[1]);
+                int i = 2;
+                while (i < p.Length)
+                {
+                    if (p[i] == "seed") { cena.PartSeed = int.Parse(p[i + 1]); i += 2; }
+                    else if (p[i] == "area") { cena.PartX = int.Parse(p[i + 1]); cena.PartY = int.Parse(p[i + 2]); cena.PartW = int.Parse(p[i + 3]); cena.PartH = int.Parse(p[i + 4]); i += 5; }
+                    else if (p[i] == "raio") { cena.PartRaio = int.Parse(p[i + 1]); i += 2; }
+                    else if (p[i] == "alfa") { cena.PartAlfa = int.Parse(p[i + 1]); i += 2; }
+                    else throw new Exception("token desconhecido em particulas: " + p[i]);
+                }
+                if (cena.PartQtd < 0 || cena.PartQtd > 2000 || cena.PartRaio < 1 || cena.PartRaio > 12 || cena.PartAlfa < 0 || cena.PartAlfa > 255)
+                    throw new Exception("particulas fora da faixa (qtd 0..2000, raio 1..12, alfa 0..255)");
+            }
             else if (c.StartsWith("duracao:"))
             {
                 int q; string err;
@@ -713,15 +768,16 @@ namespace Motor2D
             if (!Texto.CaminhoValido(p[0])) throw new Exception("caminho invalido na camada: " + p[0]);
             int par = int.Parse(p[2]);
             if (par < 0 || par > 200) throw new Exception("parallax fora de 0..200");
-            bool espelho = false; string plano = null;
+            bool espelho = false; string plano = null; int desfoque = 0;
             for (int i = 3; i < p.Length; i += 2)
             {
                 if (i + 1 >= p.Length) throw new Exception("camada mal formada: " + c);
                 if (p[i] == "espelho" && (p[i + 1] == "sim" || p[i + 1] == "nao")) espelho = p[i + 1] == "sim";
                 else if (p[i] == "plano" && (p[i + 1] == "frente" || p[i + 1] == "fundo")) plano = p[i + 1];
+                else if (p[i] == "desfoque") { desfoque = int.Parse(p[i + 1]); if (desfoque < 0 || desfoque > 40) throw new Exception("desfoque fora de 0..40 (raio px)"); }
                 else throw new Exception("camada mal formada: " + c);
             }
-            cena.Camadas.Add(new Camada { Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho, Plano = plano });
+            cena.Camadas.Add(new Camada { Nome = nome, Caminho = p[0], Parallax = par, Espelho = espelho, Plano = plano, Desfoque = desfoque });
         }
         static void ParseCamera(Episodio ep, Cena cena, string c)
         {
@@ -749,11 +805,70 @@ namespace Motor2D
         {
             if (c.StartsWith("ancora:")) { trilha.Ancora = c.Substring(7).Trim(); return; }
             if (c.StartsWith("olha:")) { trilha.OlhaPara = c.Substring(5).Trim(); if (!Texto.IdValido(trilha.OlhaPara)) throw new Exception("olha: nome invalido: " + trilha.OlhaPara); return; }
+            if (c.StartsWith("sombra:"))
+            {
+                string v = c.Substring(7).Trim();
+                if (v == "sim" || v == "assada") trilha.SombraModo = "assada";
+                else if (v == "nao" || v == "procedural" || v == "recorte") trilha.SombraModo = v;
+                else throw new Exception("sombra de trilha invalida (assada, nao, procedural ou recorte)");
+                return;
+            }
+            if (c.StartsWith("desfoque:"))
+            {
+                trilha.Desfoque = int.Parse(c.Substring(9).Trim());
+                if (trilha.Desfoque < 0 || trilha.Desfoque > 40) throw new Exception("desfoque fora de 0..40 (raio px)");
+                return;
+            }
+            if (c.StartsWith("preso:"))
+            {
+                // preso: nome.ancora [atraso N] - posicao das chaves vira deslocamento da ancora
+                var pp = c.Substring(6).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                int ponto = pp[0].IndexOf('.');
+                if (ponto <= 0) throw new Exception("preso mal formado (preso: nome.ancora)");
+                trilha.PresoNome = pp[0].Substring(0, ponto); trilha.PresoAncora = pp[0].Substring(ponto + 1);
+                if (!Texto.IdValido(trilha.PresoNome) || !Texto.IdValido(trilha.PresoAncora)) throw new Exception("preso com nome invalido: " + pp[0]);
+                for (int i2 = 1; i2 < pp.Length; i2 += 2)
+                {
+                    if (pp[i2] == "atraso") { trilha.PresoAtraso = int.Parse(pp[i2 + 1]); if (trilha.PresoAtraso < 0 || trilha.PresoAtraso > 24) throw new Exception("atraso fora de 0..24 quadros"); }
+                    else throw new Exception("token desconhecido em preso: " + pp[i2]);
+                }
+                return;
+            }
+            if (c.StartsWith("piscada:"))
+            {
+                var pp = c.Substring(8).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (pp[0] != "sim" && pp[0] != "nao") throw new Exception("piscada invalida (sim ou nao)");
+                trilha.Piscada = pp[0] == "sim";
+                for (int i2 = 1; i2 < pp.Length; i2 += 2)
+                {
+                    if (pp[i2] == "seed") trilha.PiscadaSeed = int.Parse(pp[i2 + 1]);
+                    else throw new Exception("token desconhecido em piscada: " + pp[i2]);
+                }
+                return;
+            }
+            if (c.StartsWith("halo:"))
+            {
+                // halo: R G B raio alfa [seed N] - luz aditiva no pivo da trilha (candeia)
+                var pp = c.Substring(5).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (pp.Length < 5) throw new Exception("halo mal formado (halo: R G B raio alfa)");
+                trilha.TemHalo = true;
+                trilha.HaloR = int.Parse(pp[0]); trilha.HaloG = int.Parse(pp[1]); trilha.HaloB = int.Parse(pp[2]);
+                trilha.HaloRaio = int.Parse(pp[3]); trilha.HaloAlfa = int.Parse(pp[4]);
+                for (int i2 = 5; i2 < pp.Length; i2 += 2)
+                {
+                    if (pp[i2] == "seed") trilha.HaloSeed = int.Parse(pp[i2 + 1]);
+                    else throw new Exception("token desconhecido em halo: " + pp[i2]);
+                }
+                if (trilha.HaloR < 0 || trilha.HaloR > 255 || trilha.HaloG < 0 || trilha.HaloG > 255 || trilha.HaloB < 0 || trilha.HaloB > 255
+                    || trilha.HaloRaio < 10 || trilha.HaloRaio > 1200 || trilha.HaloAlfa < 0 || trilha.HaloAlfa > 255)
+                    throw new Exception("halo fora da faixa (cor 0..255, raio 10..1200, alfa 0..255)");
+                return;
+            }
             var p = c.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             // macro: "- 0q..48q caminhar de 120 1500 ate 540 1500 passos 4 poses jesus:a jesus:b"
             //        "- 0q..144q respirar [ciclo 64q] [amplitude 5]"
             //        "- 48q troca jesus:ensinando" (antecipacao/overshoot/assentamento)
-            if (p.Length >= 2 && p[0].Contains("..") && (p[1] == "caminhar" || p[1] == "respirar"))
+            if (p.Length >= 2 && p[0].Contains("..") && (p[1] == "caminhar" || p[1] == "respirar" || p[1] == "rolar"))
             {
                 trilha.Macros.Add(ParseMacro(ep, p, c));
                 return;
@@ -823,6 +938,19 @@ namespace Motor2D
                 if (m.Poses.Count < 1 || m.Poses.Count > 4) throw new Exception("macro caminhar precisa de 1 a 4 poses: " + c);
                 if (m.BobPermil < 0 || m.BobPermil > 40) throw new Exception("bob fora de 0..40 (permil da altura): " + c);
                 if (m.Inclinacao < 0 || m.Inclinacao > 3) throw new Exception("inclinacao fora de 0..3 graus: " + c);
+            }
+            else if (m.Tipo == "rolar")
+            {
+                // de X Y ate X Y raio R [pose prop:a] - de/ate = ponto de contato com o chao
+                while (i < p.Length)
+                {
+                    if (p[i] == "de") { m.DeX = int.Parse(p[i + 1]); m.DeY = int.Parse(p[i + 2]); i += 3; }
+                    else if (p[i] == "ate") { m.AteX = int.Parse(p[i + 1]); m.AteY = int.Parse(p[i + 2]); i += 3; }
+                    else if (p[i] == "raio") { m.Raio = int.Parse(p[i + 1]); i += 2; }
+                    else if (p[i] == "pose") { m.PoseAlvo = p[i + 1]; i += 2; }
+                    else throw new Exception("token desconhecido na macro rolar: " + p[i]);
+                }
+                if (m.Raio < 4 || m.Raio > 600) throw new Exception("rolar sem raio valido (4..600): " + c);
             }
             else
             {
@@ -989,6 +1117,12 @@ namespace Motor2D
                             }
                             if (ent.TryGetProperty("corpoPx", out campo) && campo.ValueKind == JsonValueKind.Number)
                                 info.CorpoPx = campo.GetInt32();
+                            if (ent.TryGetProperty("ancoras", out campo) && campo.ValueKind == JsonValueKind.Object)
+                                foreach (var anc in campo.EnumerateObject())
+                                    if (anc.Value.ValueKind == JsonValueKind.Object)
+                                        info.Ancoras[anc.Name] = new[] { anc.Value.GetProperty("x").GetInt32(), anc.Value.GetProperty("y").GetInt32() };
+                            if (ent.TryGetProperty("mao", out campo) && campo.ValueKind == JsonValueKind.Object)
+                                info.Ancoras["mao"] = new[] { campo.GetProperty("x").GetInt32(), campo.GetProperty("y").GetInt32() };
                             if (ent.TryGetProperty("peApoio", out campo) && campo.ValueKind == JsonValueKind.Object)
                             {
                                 info.PeApoioX = campo.GetProperty("x").GetInt32();
@@ -1257,7 +1391,7 @@ namespace Motor2D
                     if (ch.TemEscalaY && (ch.EscalaY < 2500 || ch.EscalaY > 40000)) ep.Erros.Add("cena " + cena.Numero + ": escala fora de 25..400");
                     // personagem: pintura inteira em volta do pivo do pe, -15..15 graus.
                     // Objeto: giro livre -360..360. Por dentro, centigraus.
-                    if (ch.TemRotacao && ehObjeto && (ch.Rotacao < -36000 || ch.Rotacao > 36000)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + ")");
+                    if (ch.TemRotacao && ehObjeto && !ch.Rolando && (ch.Rotacao < -36000 || ch.Rotacao > 36000)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de objeto fora de -360..360 (" + tr.Personagem + "; giro sem teto so na macro rolar)");
                     if (ch.TemRotacao && !ehObjeto && (ch.Rotacao < -1500 || ch.Rotacao > 1500)) ep.Erros.Add("cena " + cena.Numero + ": rotacao de personagem fora de -15..15 (" + tr.Personagem + ")");
                     if (ch.Pose != null && !ep.Acervo.ContainsKey(ch.Pose)) ep.Erros.Add("cena " + cena.Numero + ": pose ausente no acervo: " + ch.Pose);
                 }
@@ -1291,6 +1425,29 @@ namespace Motor2D
                     }
                 }
             }
+            foreach (var tr in cena.Trilhas)
+            {
+                if (tr.PresoNome != null)
+                {
+                    Trilha dono = null;
+                    foreach (var outra in cena.Trilhas) if (outra.Personagem == tr.PresoNome) dono = outra;
+                    if (dono == null) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " preso a " + tr.PresoNome + "." + tr.PresoAncora + ", mas " + tr.PresoNome + " nao tem trilha na cena");
+                    else if (dono == tr) ep.Erros.Add("cena " + cena.Numero + ": " + tr.Personagem + " preso a si mesmo");
+                    else
+                    {
+                        var posesDono = new HashSet<string>();
+                        foreach (var ch in dono.Chaves) if (ch.Pose != null) posesDono.Add(ch.Pose);
+                        foreach (string poseDono in posesDono)
+                        {
+                            PoseInfo pi;
+                            if (ep.Poses.TryGetValue(poseDono, out pi) && !pi.Ancoras.ContainsKey(tr.PresoAncora))
+                                ep.Erros.Add("cena " + cena.Numero + ": ancora " + tr.PresoAncora + " ausente no sidecar da pose " + poseDono + " (declare \"ancoras\": {\"" + tr.PresoAncora + "\": {\"x\":.. ,\"y\":..}})");
+                        }
+                    }
+                }
+                if (tr.Piscada && !TemVarianteBoca(ep, tr.Personagem, "+olhos-fechados"))
+                    ep.Avisos.Add("AVISO cena " + cena.Numero + ": piscada ligada em " + tr.Personagem + " sem variante +olhos-fechados no acervo; nao pisca");
+            }
             foreach (var fa in cena.Falas)
             {
                 if (ep.Objetos.Contains(fa.Personagem) && !ep.Elenco.Contains(fa.Personagem)) ep.Erros.Add("cena " + cena.Numero + ": fala de objeto (objeto nao fala): " + fa.Personagem);
@@ -1314,7 +1471,7 @@ namespace Motor2D
             // trecho e a janela maior; posicoes extremas do pan tambem caem na varredura completa).
             // Vizinho: extensao inteira exata do render. Suave: pegada exata das colunas/linhas com
             // peso nao-zero no bilinear (pode pedir 1px de folga onde o zoom encosta na borda do prato).
-            bool suave = cena.Amostragem == "suave";
+            bool suave = cena.Amostragem != "vizinho"; // suave e area tem pegada maior que o vizinho
             // camada base (primeira que nao e frente) com transparente dentro da janela
             // vira preto no MP4: a conferencia checa o alfa amostrado, nao so o retangulo.
             // Imagem integral de alfa<255 pra consulta O(1) por quadro; confirmacao exata
@@ -1359,6 +1516,11 @@ namespace Motor2D
                         Compositor.ColunaSuave(qx0, ep.QuadroW - 1, zoom, out i0, out fx); maxX = i0 + (fx > 0 ? 1 : 0);
                         Compositor.ColunaSuave(qy0, 0, zoom, out i0, out fx); minY = i0;
                         Compositor.ColunaSuave(qy0, ep.QuadroH - 1, zoom, out i0, out fx); maxY = i0 + (fx > 0 ? 1 : 0);
+                        if (cena.Amostragem == "area")
+                        {
+                            int meia = 500 / zoom + 1; // meia pegada da media de area
+                            minX -= meia; maxX += meia; minY -= meia; maxY += meia;
+                        }
                     }
                     if (minX < 0 || minY < 0 || maxX > b.W - 1 || maxY > b.H - 1)
                     {
@@ -1533,7 +1695,52 @@ namespace Motor2D
                          && atual.Img.W == gen.Img.W && atual.Img.H == gen.Img.H && atual.PivoX == gen.PivoX && atual.PivoY == gen.PivoY)
                     pose = gen.Nome;
             }
+            if (tr.Piscada && pose != null && Piscando(ep, cena, tr, f) && ep.Poses.ContainsKey(pose + "+olhos-fechados"))
+                pose = pose + "+olhos-fechados";
             return pose;
+        }
+        // Piscada deterministica: intervalos de 2,5..5s sorteados por hash da
+        // seed (personagem+cena quando seed nao declarada), duracao 3 quadros
+        // (4 em twos, pra segurar um desenho inteiro). Funcao pura do quadro.
+        public static bool Piscando(Episodio ep, Cena cena, Trilha tr, int f)
+        {
+            uint h = tr.PiscadaSeed != 0 ? (uint)tr.PiscadaSeed : Macros.Fnv1a(tr.Personagem + "|piscada|" + cena.Numero);
+            int dur = cena.Exposicao == "twos" ? 4 : 3;
+            int t = (int)(h % (uint)Math.Max(1, ep.Fps * 2));
+            for (int k = 0; k < 10000; k++)
+            {
+                if (f >= t && f < t + dur) return true;
+                if (t > f) return false;
+                h = h * 1664525u + 1013904223u;
+                int intervalo = ep.Fps * 5 / 2 + (int)((h >> 8) % (uint)Math.Max(1, ep.Fps * 5 / 2));
+                t += dur + intervalo;
+            }
+            return false;
+        }
+        // Posicao efetiva: prop preso segue a ancora do dono (avaliada com o
+        // atraso do follow-through); as chaves do prop viram deslocamento.
+        public static void TransformEfetivo(Episodio ep, Cena cena, Trilha tr, int f, bool twos,
+            out int x, out int y, out int escX, out int escY, out int rot, out bool esp, out int opacidade, out int altura)
+        {
+            TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura);
+            if (tr.PresoNome == null) return;
+            Trilha dono = null;
+            foreach (var outra in cena.Trilhas) if (outra.Personagem == tr.PresoNome) dono = outra;
+            if (dono == null) return;
+            int fd = Math.Max(0, f - tr.PresoAtraso);
+            string poseDono = PoseEfetiva(ep, cena, dono, fd);
+            PoseInfo infoDono;
+            int[] anc;
+            if (poseDono == null || !ep.Poses.TryGetValue(poseDono, out infoDono) || !infoDono.Ancoras.TryGetValue(tr.PresoAncora, out anc)) return;
+            int dx0, dy0, descX, descY, drot, dop, dalt; bool desp;
+            TransformEm(dono, fd, twos, out dx0, out dy0, out descX, out descY, out drot, out desp, out dop, out dalt);
+            double ox = (anc[0] - infoDono.PivoX) * descX / 10000.0 * infoDono.FatorPoseBasePermil / 1000.0;
+            double oy = (anc[1] - infoDono.PivoY) * descY / 10000.0 * infoDono.FatorPoseBasePermil / 1000.0;
+            if (desp) ox = -ox;
+            double th = drot * Math.PI / 18000.0;
+            int ax = dx0 + (int)Math.Round(ox * Math.Cos(th) - oy * Math.Sin(th));
+            int ay = dy0 + (int)Math.Round(ox * Math.Sin(th) + oy * Math.Cos(th));
+            x += ax; y += ay;
         }
     }
 
@@ -1635,17 +1842,127 @@ namespace Motor2D
             b = (byte)Math.Min(255, (pb + pa / 2) / pa);
         }
 
+        // Desfoque de lente (Bloco 5): box blur separavel, 3 passadas (H+V),
+        // alfa pre-multiplicado (sem vazar cor do transparente), cacheado por
+        // (imagem, raio) - camada estatica desfoca uma vez, nao por quadro,
+        // entao o render paralelo mantem o ganho. Trava protege o cache.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Bitmap, Dictionary<int, Bitmap>> CacheDesfoque =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Bitmap, Dictionary<int, Bitmap>>();
+        static readonly object TravaDesfoque = new object();
+        public static Bitmap Desfocado(Bitmap src, int raio)
+        {
+            if (raio <= 0) return src;
+            lock (TravaDesfoque)
+            {
+                Dictionary<int, Bitmap> porRaio;
+                if (!CacheDesfoque.TryGetValue(src, out porRaio)) { porRaio = new Dictionary<int, Bitmap>(); CacheDesfoque.Add(src, porRaio); }
+                Bitmap pronto;
+                if (porRaio.TryGetValue(raio, out pronto)) return pronto;
+                pronto = BoxBlur3(src, raio);
+                porRaio[raio] = pronto;
+                return pronto;
+            }
+        }
+        static Bitmap BoxBlur3(Bitmap src, int raio)
+        {
+            int W = src.W, H = src.H;
+            // pre-multiplica: canais viram cor*alfa (0..65025) e alfa*255
+            long[] atual = new long[W * H * 4];
+            for (int i = 0; i < W * H; i++)
+            {
+                int a = src.Px[i * 4 + 3];
+                atual[i * 4] = src.Px[i * 4] * a;
+                atual[i * 4 + 1] = src.Px[i * 4 + 1] * a;
+                atual[i * 4 + 2] = src.Px[i * 4 + 2] * a;
+                atual[i * 4 + 3] = a * 255;
+            }
+            for (int passada = 0; passada < 3; passada++)
+            {
+                atual = BlurEixo(atual, W, H, raio, true);
+                atual = BlurEixo(atual, W, H, raio, false);
+            }
+            var dst = new Bitmap(W, H);
+            for (int i = 0; i < W * H; i++)
+            {
+                long a255 = atual[i * 4 + 3];
+                int a = (int)Math.Min(255, (a255 + 127) / 255);
+                dst.Px[i * 4 + 3] = (byte)a;
+                if (a255 > 0)
+                    for (int c = 0; c < 3; c++)
+                        dst.Px[i * 4 + c] = (byte)Math.Min(255, (atual[i * 4 + c] * 255 + a255 / 2) / a255);
+            }
+            return dst;
+        }
+        static long[] BlurEixo(long[] src, int W, int H, int raio, bool horizontal)
+        {
+            var dst = new long[src.Length];
+            int n = horizontal ? W : H;
+            int linhas = horizontal ? H : W;
+            int janela = 2 * raio + 1;
+            var prefixo = new long[(n + 1) * 4];
+            for (int l = 0; l < linhas; l++)
+            {
+                for (int c = 0; c < 4; c++) prefixo[c] = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int idx = horizontal ? (l * W + i) * 4 : (i * W + l) * 4;
+                    for (int c = 0; c < 4; c++) prefixo[(i + 1) * 4 + c] = prefixo[i * 4 + c] + src[idx + c];
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    int a = Math.Max(0, i - raio), b = Math.Min(n - 1, i + raio);
+                    int idx = horizontal ? (l * W + i) * 4 : (i * W + l) * 4;
+                    // borda com clamp: o que falta fora da imagem repete a ponta
+                    int faltaA = raio - (i - a), faltaB = raio - (b - i);
+                    int idxA = horizontal ? (l * W + a) * 4 : (a * W + l) * 4;
+                    int idxB = horizontal ? (l * W + b) * 4 : (b * W + l) * 4;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        long soma = prefixo[(b + 1) * 4 + c] - prefixo[a * 4 + c]
+                            + faltaA * src[idxA + c] + faltaB * src[idxB + c];
+                        dst[idx + c] = (soma + janela / 2) / janela;
+                    }
+                }
+            }
+            return dst;
+        }
+        // Amostragem por area: media pre-multiplicada da pegada do pixel de
+        // saida na fonte (reducao sem serrilhado nem fervilhar). Pegada <= 1
+        // cai no bilinear suave, que ja e a media certa ali.
+        static void AmostraArea(Bitmap src, double cx, double cy, double meiaX, double meiaY,
+            out byte r, out byte g, out byte b, out byte a)
+        {
+            int x0 = Math.Max(0, (int)Math.Floor(cx - meiaX)), x1 = Math.Min(src.W - 1, (int)Math.Ceiling(cx + meiaX));
+            int y0 = Math.Max(0, (int)Math.Floor(cy - meiaY)), y1 = Math.Min(src.H - 1, (int)Math.Ceiling(cy + meiaY));
+            if (x1 < x0 || y1 < y0) { r = 0; g = 0; b = 0; a = 0; return; }
+            int passoX = Math.Max(1, (x1 - x0 + 1) / 32), passoY = Math.Max(1, (y1 - y0 + 1) / 32);
+            long pr = 0, pg = 0, pb = 0, pa = 0, n = 0;
+            for (int y = y0; y <= y1; y += passoY)
+                for (int x = x0; x <= x1; x += passoX)
+                {
+                    int si = (y * src.W + x) * 4;
+                    int sa = src.Px[si + 3];
+                    pa += sa; pr += (long)src.Px[si] * sa; pg += (long)src.Px[si + 1] * sa; pb += (long)src.Px[si + 2] * sa;
+                    n++;
+                }
+            if (pa == 0) { r = 0; g = 0; b = 0; a = 0; return; }
+            a = (byte)Math.Min(255, (pa + n / 2) / n);
+            r = (byte)Math.Min(255, (pr + pa / 2) / pa);
+            g = (byte)Math.Min(255, (pg + pa / 2) / pa);
+            b = (byte)Math.Min(255, (pb + pa / 2) / pa);
+        }
+
         public static Bitmap RenderCena(Episodio ep, int cenaIdx, int f, int outW, int outH)
         {
             var cena = ep.Cenas[cenaIdx];
             var bmp = new Bitmap(outW, outH);
             int camX = Avaliador.CamX(cena, f), camY = Avaliador.CamY(cena, f);
             int zoom = Avaliador.ZoomEm(cena, f);
-            bool suave = cena.Amostragem == "suave";
+            int amostragem = cena.Amostragem == "suave" ? 1 : cena.Amostragem == "area" ? 2 : 0;
             // Caminho inteiro legado: vizinho + zoom divisor de 120000 renderiza bit a bit como
             // antes da Fase 1 (k inteiro). Fora disso, formulas gerais pelo zoom.
-            int kInteiro = (!suave && 120000 % zoom == 0) ? 120000 / zoom : 0;
-            foreach (var cam in cena.Camadas) if (!cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
+            int kInteiro = (amostragem == 0 && 120000 % zoom == 0) ? 120000 / zoom : 0;
+            foreach (var cam in cena.Camadas) if (!cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH);
             bool twos = cena.Exposicao == "twos";
             // ordem por pe (opt-in): quem tem o pe mais pra frente desenha depois;
             // estavel pra empates manterem a ordem do roteiro
@@ -1656,7 +1973,7 @@ namespace Motor2D
                 foreach (var tr in trilhas)
                 {
                     int px, py, peX, peY, prot, pop, palt; bool pesp;
-                    try { Avaliador.TransformEm(tr, f, twos, out px, out py, out peX, out peY, out prot, out pesp, out pop, out palt); peDe[tr] = py + palt; }
+                    try { Avaliador.TransformEfetivo(ep, cena, tr, f, twos, out px, out py, out peX, out peY, out prot, out pesp, out pop, out palt); peDe[tr] = py + palt; }
                     catch { peDe[tr] = 0; }
                 }
                 trilhas.Sort((a, b) =>
@@ -1665,12 +1982,19 @@ namespace Motor2D
                     return d != 0 ? d : cena.Trilhas.IndexOf(a).CompareTo(cena.Trilhas.IndexOf(b));
                 });
             }
-            // duas passadas no modo procedural: sombras primeiro (presas ao
-            // chao), corpos depois - sombra de um nao cobre o pe do outro
+            // duas passadas quando ha sombra do motor (procedural/recorte):
+            // sombras primeiro (presas ao chao), corpos depois - sombra de um
+            // nao cobre o pe do outro. Modo por trilha vence o da cena.
+            bool temSombraMotor = false;
+            foreach (var tr in trilhas)
+            {
+                string modo = tr.SombraModo ?? cena.SombraModo;
+                if (modo == "procedural" || modo == "recorte") temSombraMotor = true;
+            }
             for (int passada = 0; passada < 2; passada++)
             {
-                bool soSombra = cena.SombraModo == "procedural" && passada == 0;
-                if (passada == 1 && cena.SombraModo != "procedural") break;
+                bool soSombra = temSombraMotor && passada == 0;
+                if (passada == 1 && !temSombraMotor) break;
                 foreach (var tr in trilhas)
                 {
                     string poseNome = Avaliador.PoseEfetiva(ep, cena, tr, f);
@@ -1678,14 +2002,11 @@ namespace Motor2D
                     PoseInfo info;
                     if (!ep.Poses.TryGetValue(poseNome, out info) || info.Img == null) continue;
                     int x, y, escX, escY, rot, opacidade, altura; bool esp;
-                    Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura);
+                    Avaliador.TransformEfetivo(ep, cena, tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura);
                     if (opacidade <= 0) continue;
                     // a camera vale para o personagem/objeto como vale para as camadas (plano de
                     // parallax 100): posicao e escala passam pelo mesmo zoom da janela lida
                     int wx, wy; double escZX, escZY;
-                    // escX/escY vem em centipercent (10000 = 100%); escZX/escZY seguem em
-                    // por cento, como sempre: numerador e denominador escalam juntos
-                    // (x10 exato), o quociente double e identico ao de antes.
                     if (kInteiro > 0)
                     {
                         wx = (int)Math.Round((x - camX) * 120.0 / kInteiro); wy = (int)Math.Round((y - camY) * 120.0 / kInteiro);
@@ -1702,21 +2023,31 @@ namespace Motor2D
                         escZX = escZX * info.FatorPoseBasePermil / 1000.0;
                         escZY = escZY * info.FatorPoseBasePermil / 1000.0;
                     }
+                    string modoSombra = tr.SombraModo ?? cena.SombraModo;
                     if (soSombra)
                     {
+                        if (modoSombra != "procedural" && modoSombra != "recorte") continue;
                         int alturaTela = kInteiro > 0
                             ? (int)Math.Round(altura * 120.0 / kInteiro)
                             : (int)Math.Round(altura * (double)zoom / 1000.0);
-                        DesenhaSombraProcedural(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, altura, opacidade, outW, outH);
+                        if (modoSombra == "procedural")
+                            DesenhaSombraProcedural(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, altura, opacidade, outW, outH);
+                        else
+                            DesenhaSombraRecorte(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade, outW, outH);
                     }
                     else
-                        // assada mantem a sombra do PNG; procedural/nao apagam o
-                        // alfa baixo assado (limite conhecido: veu translucido
-                        // com alfa <=80 tambem some - a extracao limpa o resto)
-                        DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, suave, outW, outH, opacidade, cena.SombraModo == "assada");
+                        // assada mantem a sombra do PNG; procedural/recorte/nao
+                        // apagam o alfa baixo assado (limite conhecido: veu
+                        // translucido com alfa <=80 tambem some)
+                        DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, amostragem, outW, outH, opacidade, modoSombra == "assada", cena, tr.Desfoque);
                 }
             }
-            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, suave, outW, outH);
+            // halo aditivo (candeia) e poeira no feixe: luz sobre os atores,
+            // atras dos elementos de frente (a lente ve o primeiro plano depois)
+            foreach (var tr in trilhas) if (tr.TemHalo) DesenhaHalo(ep, cena, bmp, tr, f, twos, camX, camY, zoom, kInteiro, outW, outH);
+            if (cena.PartQtd > 0) DesenhaParticulas(ep, cena, bmp, f, outW, outH);
+            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH);
+            if (cena.Vinheta > 0) AplicaVinheta(bmp, cena.Vinheta);
             return bmp;
         }
         public static int OffsetCamada(int cam, int lado, int zoom, int parallax)
@@ -1724,13 +2055,14 @@ namespace Motor2D
             int janela = (int)Math.Round(lado * 1000.0 / zoom);
             return (cam * parallax + (lado - janela) / 2 * (100 - parallax)) / 100;
         }
-        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, bool suave, int outW, int outH)
+        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, int amostragem, int outW, int outH)
         {
             string abs = Path.Combine(ep.Diretorio, cam.Caminho.Replace('/', Path.DirectorySeparatorChar));
             Bitmap src;
             if (!ep.Bitmaps.TryGetValue(abs, out src) || src == null) return;
+            if (cam.Desfoque > 0) src = Desfocado(src, cam.Desfoque);
             int offX = OffsetCamada(camX, ep.QuadroW, zoom, cam.Parallax), offY = OffsetCamada(camY, ep.QuadroH, zoom, cam.Parallax);
-            if (!suave)
+            if (amostragem == 0)
             {
                 int[] colQx = new int[outW];
                 for (int u = 0; u < outW; u++)
@@ -1754,6 +2086,30 @@ namespace Motor2D
                         int qx = colQx[u];
                         if (qx < 0 || qx >= src.W) continue;
                         dst.Over(u, v, src, qx, qy);
+                    }
+                }
+                return;
+            }
+            if (amostragem == 2)
+            {
+                double passoX = ep.QuadroW / (double)outW * 1000.0 / zoom;
+                double passoY = ep.QuadroH / (double)outH * 1000.0 / zoom;
+                for (int v = 0; v < outH; v++)
+                {
+                    double cy = offY + (v * ep.QuadroH / (double)outH + 0.5) * 1000.0 / zoom - 0.5;
+                    for (int u = 0; u < outW; u++)
+                    {
+                        double cx = offX + (u * ep.QuadroW / (double)outW + 0.5) * 1000.0 / zoom - 0.5;
+                        if (cam.Espelho) cx = src.W - 1 - cx;
+                        byte r, g, b, a;
+                        if (passoX <= 1.05 && passoY <= 1.05)
+                        {
+                            int i0, fx, j0, fy;
+                            Frac256(cx, out i0, out fx); Frac256(cy, out j0, out fy);
+                            AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
+                        }
+                        else AmostraArea(src, cx, cy, passoX / 2, passoY / 2, out r, out g, out b, out a);
+                        dst.OverAmostra(u, v, r, g, b, a);
                     }
                 }
                 return;
@@ -1814,14 +2170,162 @@ namespace Motor2D
                 }
             }
         }
-        // Escala X/Y separadas: a pintura e escalada nos eixos dela e depois girada em volta
-        // do pivo (respiracao/squash ancorados no pe). Com escX == escY vale a formula antiga,
-        // bit a bit.
-        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, double escX, double escY, int rot, bool esp, bool suave, int outW, int outH, int opacidade = 100, bool sombra = true)
+        // Sombra de recorte papercraft: a silhueta da pintura deslocada
+        // (+10,+4 px do mestre), alfa baixo, presa ao chao - nao gira com a
+        // inclinacao do corpo nem sobe com o bob; e o que "vende" o papel
+        // sobre o cenario. Convive com a oval procedural (escolha por cena
+        // ou por trilha).
+        static void DesenhaSombraRecorte(Episodio ep, Bitmap dst, PoseInfo info, int wx, int wyChao,
+            double escZX, double escZY, bool esp, int opacidade, int outW, int outH)
         {
             var src = info.Img;
+            int cx = wx + 10, cy = wyChao + 4;
+            double minX = (info.CaixaMinX - info.PivoX) * escZX / 100.0;
+            double maxX = (info.CaixaMaxX - info.PivoX) * escZX / 100.0;
+            if (esp) { double t = -minX; minX = -maxX; maxX = t; }
+            double minY = (info.CaixaMinY - info.PivoY) * escZY / 100.0;
+            double maxY = (info.CaixaMaxY - info.PivoY) * escZY / 100.0;
+            int mX0 = (int)Math.Floor(cx + minX) - 1, mX1 = (int)Math.Ceiling(cx + maxX) + 1;
+            int mY0 = (int)Math.Floor(cy + minY) - 1, mY1 = (int)Math.Ceiling(cy + maxY) + 1;
+            int u0 = Math.Max(0, mX0 * outW / ep.QuadroW - 1), u1 = Math.Min(outW - 1, mX1 * outW / ep.QuadroW + 1);
+            int v0 = Math.Max(0, mY0 * outH / ep.QuadroH - 1), v1 = Math.Min(outH - 1, mY1 * outH / ep.QuadroH + 1);
+            for (int v = v0; v <= v1; v++)
+            {
+                int my = v * ep.QuadroH / outH;
+                double sy = info.PivoY + (my - cy) * 100.0 / escZY;
+                int iy = (int)Math.Floor(sy + 0.5);
+                if (iy < 0 || iy >= src.H) continue;
+                for (int u = u0; u <= u1; u++)
+                {
+                    int mx = u * ep.QuadroW / outW;
+                    double ox = (mx - cx) * 100.0 / escZX;
+                    if (esp) ox = -ox;
+                    int ix = (int)Math.Floor(info.PivoX + ox + 0.5);
+                    if (ix < 0 || ix >= src.W) continue;
+                    int sa = src.Px[(iy * src.W + ix) * 4 + 3];
+                    if (sa <= 80) continue; // so o corpo da pintura, sem o veu assado
+                    int a = sa * 70 / 255 * opacidade / 100;
+                    if (a > 0) dst.OverAmostra(u, v, 0, 0, 0, (byte)a);
+                }
+            }
+        }
+        // Halo aditivo da candeia: luz radial somada a cena, tremor por seed
+        // (seno lento + jitter deterministico de 2 em 2 quadros). Centro no
+        // pivo da trilha (o prop da candeia), raio em px do mestre.
+        static void DesenhaHalo(Episodio ep, Cena cena, Bitmap dst, Trilha tr, int f, bool twos,
+            int camX, int camY, int zoom, int kInteiro, int outW, int outH)
+        {
+            int x, y, escX, escY, rot, opacidade, altura; bool esp;
+            try { Avaliador.TransformEfetivo(ep, cena, tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura); }
+            catch { return; }
+            if (opacidade <= 0) return;
+            int wx = kInteiro > 0 ? (int)Math.Round((x - camX) * 120.0 / kInteiro) : (int)Math.Round((x - camX) * (double)zoom / 1000.0);
+            int wy = kInteiro > 0 ? (int)Math.Round((y - camY) * 120.0 / kInteiro) : (int)Math.Round((y - camY) * (double)zoom / 1000.0);
+            double raioMestre = tr.HaloRaio * (kInteiro > 0 ? 120.0 / kInteiro : zoom / 1000.0);
+            int tremor = 900 + Texto.SenoPermil(f, Math.Max(8, ep.Fps * 7 / 10)) * 60 / 1000
+                + (int)(Macros.Fnv1a(tr.HaloSeed + "|halo|" + (f / 2)) % 41) - 20;
+            int alfaPico = tr.HaloAlfa * tremor / 1000 * opacidade / 100;
+            if (alfaPico <= 0 || raioMestre < 4) return;
+            int mX0 = (int)Math.Floor(wx - raioMestre), mX1 = (int)Math.Ceiling(wx + raioMestre);
+            int mY0 = (int)Math.Floor(wy - raioMestre), mY1 = (int)Math.Ceiling(wy + raioMestre);
+            int u0 = Math.Max(0, mX0 * outW / ep.QuadroW - 1), u1 = Math.Min(outW - 1, mX1 * outW / ep.QuadroW + 1);
+            int v0 = Math.Max(0, mY0 * outH / ep.QuadroH - 1), v1 = Math.Min(outH - 1, mY1 * outH / ep.QuadroH + 1);
+            for (int v = v0; v <= v1; v++)
+            {
+                int my = v * ep.QuadroH / outH;
+                double dyN = (my - wy) / raioMestre;
+                if (dyN < -1 || dyN > 1) continue;
+                for (int u = u0; u <= u1; u++)
+                {
+                    int mx = u * ep.QuadroW / outW;
+                    double dxN = (mx - wx) / raioMestre;
+                    double d2 = dxN * dxN + dyN * dyN;
+                    if (d2 >= 1) continue;
+                    double queda = (1 - d2) * (1 - d2);
+                    int di = dst.Idx(u, v);
+                    dst.Px[di] = (byte)Math.Min(255, dst.Px[di] + tr.HaloR * alfaPico * queda / 255);
+                    dst.Px[di + 1] = (byte)Math.Min(255, dst.Px[di + 1] + tr.HaloG * alfaPico * queda / 255);
+                    dst.Px[di + 2] = (byte)Math.Min(255, dst.Px[di + 2] + tr.HaloB * alfaPico * queda / 255);
+                }
+            }
+        }
+        // Poeira no feixe de luz: particulas deterministicas por seed, drift
+        // lento e continuo (sem tremor de stop-motion, sem boil), circulos
+        // suaves aditivos. Funcao pura do quadro: mesma seed, mesmo filme.
+        static void DesenhaParticulas(Episodio ep, Cena cena, Bitmap dst, int f, int outW, int outH)
+        {
+            int areaX = cena.PartW > 0 ? cena.PartX : 0, areaY = cena.PartH > 0 ? cena.PartY : 0;
+            int areaW = cena.PartW > 0 ? cena.PartW : ep.QuadroW, areaH = cena.PartH > 0 ? cena.PartH : ep.QuadroH;
+            for (int i = 0; i < cena.PartQtd; i++)
+            {
+                uint h = Macros.Fnv1a(cena.PartSeed + "|poeira|" + i);
+                double x0 = areaX + h % (uint)areaW;
+                double y0 = areaY + (h >> 8) % (uint)areaH;
+                double vx = ((int)((h >> 16) % 21) - 10) / 50.0;      // -0,2..0,2 px/quadro
+                double vy = -(((h >> 21) % 15) + 3) / 100.0;          // sobe devagar
+                double balanco = 6.0 * Texto.SenoPermil(f + (int)(h % 97), 96) / 1000.0;
+                double px = x0 + vx * f + balanco;
+                double py = y0 + vy * f;
+                px = areaX + ((px - areaX) % areaW + areaW) % areaW;
+                py = areaY + ((py - areaY) % areaH + areaH) % areaH;
+                double raio = 1.0 + (h >> 5) % (uint)cena.PartRaio;
+                int brilho = 500 + (int)((h >> 12) % 500);
+                int cintila = 750 + Texto.SenoPermil(f + (int)(h % 61), 72) * 250 / 1000;
+                int alfaPico = cena.PartAlfa * brilho / 1000 * cintila / 1000;
+                if (alfaPico <= 0) continue;
+                int uC = (int)Math.Round(px * outW / ep.QuadroW), vC = (int)Math.Round(py * outH / ep.QuadroH);
+                double raioSaida = Math.Max(1.0, raio * outW / ep.QuadroW);
+                int r = (int)Math.Ceiling(raioSaida);
+                for (int v = Math.Max(0, vC - r); v <= Math.Min(outH - 1, vC + r); v++)
+                    for (int u = Math.Max(0, uC - r); u <= Math.Min(outW - 1, uC + r); u++)
+                    {
+                        double dxN = (u - uC) / raioSaida, dyN = (v - vC) / raioSaida;
+                        double d2 = dxN * dxN + dyN * dyN;
+                        if (d2 >= 1) continue;
+                        double queda = 1 - d2;
+                        int di = dst.Idx(u, v);
+                        dst.Px[di] = (byte)Math.Min(255, dst.Px[di] + 255 * alfaPico * queda / 255);
+                        dst.Px[di + 1] = (byte)Math.Min(255, dst.Px[di + 1] + 240 * alfaPico * queda / 255);
+                        dst.Px[di + 2] = (byte)Math.Min(255, dst.Px[di + 2] + 210 * alfaPico * queda / 255);
+                    }
+            }
+        }
+        static void AplicaVinheta(Bitmap bmp, int forca)
+        {
+            double cx = bmp.W / 2.0, cy = bmp.H / 2.0;
+            for (int v = 0; v < bmp.H; v++)
+            {
+                double dy = (v - cy) / cy;
+                for (int u = 0; u < bmp.W; u++)
+                {
+                    double dx = (u - cx) / cx;
+                    double d2 = (dx * dx + dy * dy) / 2.0; // canto = 1
+                    if (d2 <= 0.35) continue;
+                    double t = Math.Min(1.0, (d2 - 0.35) / 0.65);
+                    double suaveT = t * t * (3 - 2 * t);
+                    int fator = 1000 - (int)Math.Round(forca * 10 * suaveT);
+                    int di = bmp.Idx(u, v);
+                    bmp.Px[di] = (byte)(bmp.Px[di] * fator / 1000);
+                    bmp.Px[di + 1] = (byte)(bmp.Px[di + 1] * fator / 1000);
+                    bmp.Px[di + 2] = (byte)(bmp.Px[di + 2] * fator / 1000);
+                }
+            }
+        }
+        // Escala X/Y separadas: a pintura e escalada nos eixos dela e depois girada em volta
+        // do pivo (respiracao/squash ancorados no pe). Com escX == escY vale a formula antiga,
+        // bit a bit. Tint multiply da cena e desfoque de lente sao opt-in.
+        static void DesenhaPersonagem(Episodio ep, Bitmap dst, PoseInfo info, int spx, int spy, double escX, double escY, int rot, bool esp, int amostragem, int outW, int outH, int opacidade = 100, bool sombra = true, Cena cena = null, int desfoque = 0)
+        {
+            var src = desfoque > 0 ? Desfocado(info.Img, desfoque) : info.Img;
             int pvx = info.PivoX, pvy = info.PivoY;
             bool uniforme = escX == escY;
+            int tintR = 1000, tintG = 1000, tintB = 1000;
+            if (cena != null && cena.TintForca > 0)
+            {
+                tintR = 1000 - cena.TintForca * 10 + cena.TintForca * 10 * cena.TintR / 255;
+                tintG = 1000 - cena.TintForca * 10 + cena.TintForca * 10 * cena.TintG / 255;
+                tintB = 1000 - cena.TintForca * 10 + cena.TintForca * 10 * cena.TintB / 255;
+            }
             // caixa da pintura no espaco mestre (1080x1920 do cabecalho)
             // rot em centigraus; grau inteiro usa a formula antiga bit a bit.
             double graus = rot % 100 == 0 ? rot / 100 : rot / 100.0;
@@ -1848,13 +2352,15 @@ namespace Motor2D
                 minX = Math.Min(minX, rx); maxX = Math.Max(maxX, rx);
                 minY = Math.Min(minY, ry); maxY = Math.Max(maxY, ry);
             }
-            // margem da caixa: no suave a pegada bilinear passa meio pixel da fonte alem da borda
-            int margem = suave ? 2 + (int)Math.Ceiling(Math.Max(escX, escY) / 100.0) : 1;
+            // margem da caixa: no suave/area a pegada passa meio pixel da fonte alem da borda
+            int margem = amostragem > 0 ? 2 + (int)Math.Ceiling(Math.Max(escX, escY) / 100.0) : 1;
             int mX0 = (int)Math.Floor(spx + minX) - margem, mX1 = (int)Math.Ceiling(spx + maxX) + margem;
             int mY0 = (int)Math.Floor(spy + minY) - margem, mY1 = (int)Math.Ceiling(spy + maxY) + margem;
             int u0 = Math.Max(0, mX0 * outW / ep.QuadroW - 1), u1 = Math.Min(outW - 1, mX1 * outW / ep.QuadroW + 1);
             int v0 = Math.Max(0, mY0 * outH / ep.QuadroH - 1), v1 = Math.Min(outH - 1, mY1 * outH / ep.QuadroH + 1);
             bool identidade = escX == 100.0 && escY == 100.0 && rot == 0 && !esp;
+            double passoFonteX = 100.0 / escX * ep.QuadroW / outW;
+            double passoFonteY = 100.0 / escY * ep.QuadroH / outH;
             for (int v = v0; v <= v1; v++)
             {
                 int my = v * ep.QuadroH / outH;
@@ -1882,29 +2388,34 @@ namespace Motor2D
                         if (esp) ox = -ox;
                         amx = pvx + ox; amy = pvy + oy;
                     }
-                    if (!suave)
+                    if (amostragem == 0)
                     {
                         int sx = (int)Math.Floor(amx + 0.5), sy = (int)Math.Floor(amy + 0.5);
                         if (sx < 0 || sy < 0 || sx >= src.W || sy >= src.H) continue;
                         int sa0 = src.Px[(sy * src.W + sx) * 4 + 3];
                         if (!sombra && sa0 <= 80) continue; // sombra oval assada: alfa max ~70
-                        if (opacidade >= 100) dst.Over(u, v, src, sx, sy);
-                        else
-                        {
-                            int si = (sy * src.W + sx) * 4;
-                            dst.OverAmostra(u, v, src.Px[si], src.Px[si + 1], src.Px[si + 2], (byte)(sa0 * opacidade / 100));
-                        }
+                        int si = (sy * src.W + sx) * 4;
+                        if (opacidade >= 100 && tintR == 1000 && tintG == 1000 && tintB == 1000) dst.Over(u, v, src, sx, sy);
+                        else dst.OverAmostra(u, v,
+                            (byte)(src.Px[si] * tintR / 1000), (byte)(src.Px[si + 1] * tintG / 1000), (byte)(src.Px[si + 2] * tintB / 1000),
+                            (byte)(sa0 * opacidade / 100));
                     }
                     else
                     {
-                        int i0, fx, j0, fy;
-                        Frac256(amx, out i0, out fx);
-                        Frac256(amy, out j0, out fy);
                         byte r, g, b, a;
-                        AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
+                        if (amostragem == 2 && (passoFonteX > 1.05 || passoFonteY > 1.05))
+                            AmostraArea(src, amx, amy, passoFonteX / 2, passoFonteY / 2, out r, out g, out b, out a);
+                        else
+                        {
+                            int i0, fx, j0, fy;
+                            Frac256(amx, out i0, out fx);
+                            Frac256(amy, out j0, out fy);
+                            AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
+                        }
                         if (!sombra && a <= 80) continue;
                         if (opacidade < 100) a = (byte)(a * opacidade / 100);
-                        dst.OverAmostra(u, v, r, g, b, a);
+                        dst.OverAmostra(u, v,
+                            (byte)(r * tintR / 1000), (byte)(g * tintG / 1000), (byte)(b * tintB / 1000), a);
                     }
                 }
             }
@@ -2320,6 +2831,7 @@ namespace Motor2D
             {
                 string ctx = "cena " + cena.Numero + ": macro " + m.Tipo + " de " + tr.Personagem + " (" + m.Inicio + "q.." + m.Fim + "q)";
                 if (m.Tipo == "troca") { ExpandirTroca(ep, cena, tr, m, ctx); continue; }
+                if (m.Tipo == "rolar") { ExpandirRolar(ep, cena, tr, m, ctx); continue; }
                 if (m.Fim > cena.Duracao) { ep.Erros.Add(ctx + " passa da duracao da cena"); continue; }
                 if (twos && (m.Inicio % 2 != 0 || m.Fim % 2 != 0)) { ep.Erros.Add(ctx + " com trecho em quadro impar (twos)"); continue; }
                 // troca de pose manual dentro do trecho briga com a macro: erro claro.
@@ -2551,10 +3063,10 @@ namespace Motor2D
                 }
                 tr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
             }
-            foreach (var m in macros) if (m.Tipo == "caminhar") tr.TrechosCaminhar.Add(new[] { m.Inicio, m.Fim });
+            foreach (var m in macros) if (m.Tipo == "caminhar" || m.Tipo == "rolar") tr.TrechosCaminhar.Add(new[] { m.Inicio, m.Fim });
             tr.Macros.Clear();
         }
-        static uint Fnv1a(string s)
+        public static uint Fnv1a(string s)
         {
             uint h = 2166136261u;
             foreach (char c in s) { h ^= (byte)c; h *= 16777619u; }
@@ -2599,6 +3111,45 @@ namespace Motor2D
                 if (g.Pose != null) alvo.Pose = g.Pose;
                 alvo.TemEscalaX = true; alvo.EscalaX = g.EscalaX;
                 alvo.TemEscalaY = true; alvo.EscalaY = g.EscalaY;
+            }
+            tr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
+        }
+        // Macro rolar: prop redondo (moeda) rola pelo chao sem deslizar - a
+        // rotacao acumulada e distancia/raio, sem teto de +-360 (chaves com
+        // Rolando=true). de/ate = ponto de contato; o pivo (centro) anda a
+        // um raio acima do contato. Avanco com entrada-saida (arranca e para).
+        static void ExpandirRolar(Episodio ep, Cena cena, Trilha tr, MacroTrilha m, string ctx)
+        {
+            bool twos = cena.Exposicao == "twos";
+            int cadencia = twos ? 2 : 1;
+            if (ep.Elenco.Contains(tr.Personagem) && !ep.Objetos.Contains(tr.Personagem))
+            { ep.Erros.Add(ctx + ": rolar e de objeto (prop), nao de personagem"); return; }
+            if (m.Fim > cena.Duracao) { ep.Erros.Add(ctx + " passa da duracao da cena"); return; }
+            if (twos && (m.Inicio % 2 != 0 || m.Fim % 2 != 0)) { ep.Erros.Add(ctx + " com trecho em quadro impar (twos)"); return; }
+            if (m.PoseAlvo != null && !ep.Acervo.ContainsKey(m.PoseAlvo))
+            { ep.Erros.Add(ctx + " usa pose ausente no acervo: " + m.PoseAlvo); return; }
+            bool temEsc = CanalNascido(tr, m.Inicio, k => k.TemEscalaX) && CanalNascido(tr, m.Inicio, k => k.TemEscalaY);
+            if (m.Inicio > 0 && !temEsc) { ep.Erros.Add(ctx + " sem escala base nascida"); return; }
+            for (int f = m.Inicio; f <= m.Fim; f += cadencia)
+            {
+                int u = (f - m.Inicio) * 1000 / Math.Max(1, m.Fim - m.Inicio);
+                long suaveU = (long)u * u * (3000 - 2 * u) / 1000000; // smoothstep permil
+                int x = m.DeX + (int)((long)(m.AteX - m.DeX) * suaveU / 1000);
+                int yContato = m.DeY + (int)((long)(m.AteY - m.DeY) * suaveU / 1000);
+                // giro sem deslize: arco = distancia; sinal pelo sentido do avanco
+                int rot = (int)Math.Round((x - m.DeX) * 18000.0 / (Math.PI * m.Raio));
+                var g = new ChaveTrilha { Quadro = f, Easing = "corte", Rolando = true };
+                if (f == m.Inicio && m.PoseAlvo != null) g.Pose = m.PoseAlvo;
+                if (f == m.Inicio && m.Inicio == 0 && !temEsc) { g.TemEscalaX = true; g.EscalaX = 10000; g.TemEscalaY = true; g.EscalaY = 10000; }
+                g.TemPos = true; g.X = x; g.Y = yContato - m.Raio;
+                g.TemRotacao = true; g.Rotacao = rot;
+                ChaveTrilha alvo = null;
+                foreach (var ch in tr.Chaves) if (ch.Quadro == f) { alvo = ch; break; }
+                if (alvo == null) { tr.Chaves.Add(g); continue; }
+                if (g.Pose != null && alvo.Pose == null) alvo.Pose = g.Pose;
+                alvo.TemPos = true; alvo.X = g.X; alvo.Y = g.Y;
+                alvo.TemRotacao = true; alvo.Rotacao = g.Rotacao; alvo.Rolando = true;
+                if (g.TemEscalaX) { alvo.TemEscalaX = true; alvo.EscalaX = g.EscalaX; alvo.TemEscalaY = true; alvo.EscalaY = g.EscalaY; }
             }
             tr.Chaves.Sort((a, b) => a.Quadro.CompareTo(b.Quadro));
         }
@@ -4092,9 +4643,15 @@ namespace Motor2D
                 sb.AppendLine("## Cena " + cena.Numero);
                 sb.AppendLine();
                 sb.AppendLine("- exposicao: " + cena.Exposicao);
-                if (cena.Amostragem == "suave") sb.AppendLine("- amostragem: suave");
+                if (cena.Amostragem != "vizinho") sb.AppendLine("- amostragem: " + cena.Amostragem);
+                if (cena.TintForca > 0) sb.AppendLine("- tint: " + cena.TintR + " " + cena.TintG + " " + cena.TintB + " " + cena.TintForca);
+                if (cena.Vinheta > 0) sb.AppendLine("- vinheta: " + cena.Vinheta);
+                if (cena.PartQtd > 0) sb.AppendLine("- particulas: poeira " + cena.PartQtd + " seed " + cena.PartSeed
+                    + (cena.PartW > 0 ? " area " + cena.PartX + " " + cena.PartY + " " + cena.PartW + " " + cena.PartH : "")
+                    + " raio " + cena.PartRaio + " alfa " + cena.PartAlfa);
                 if (cena.SombraModo == "nao") sb.AppendLine("- sombra: nao");
                 else if (cena.SombraModo == "procedural") sb.AppendLine("- sombra: procedural");
+                else if (cena.SombraModo == "recorte") sb.AppendLine("- sombra: recorte");
                 if (cena.OrdemPe) sb.AppendLine("- ordem: pe");
                 if (cena.ChaoTipo != null) sb.AppendLine("- chao: " + cena.ChaoTipo);
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");
@@ -4104,7 +4661,7 @@ namespace Motor2D
                 sb.AppendLine("### Camadas");
                 sb.AppendLine();
                 foreach (var cam in cena.Camadas)
-                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax + (cam.Espelho ? " espelho sim" : "") + (cam.Plano != null ? " plano " + cam.Plano : ""));
+                    sb.AppendLine("- " + cam.Nome + ": " + cam.Caminho + " parallax " + cam.Parallax + (cam.Espelho ? " espelho sim" : "") + (cam.Plano != null ? " plano " + cam.Plano : "") + (cam.Desfoque > 0 ? " desfoque " + cam.Desfoque : ""));
                 sb.AppendLine();
                 sb.AppendLine("### Camera");
                 sb.AppendLine();
@@ -4119,6 +4676,11 @@ namespace Motor2D
                     sb.AppendLine();
                     if (tr.Ancora != null) sb.AppendLine("- ancora: " + tr.Ancora);
                     if (tr.OlhaPara != null) sb.AppendLine("- olha: " + tr.OlhaPara);
+                    if (tr.SombraModo != null) sb.AppendLine("- sombra: " + tr.SombraModo);
+                    if (tr.Desfoque > 0) sb.AppendLine("- desfoque: " + tr.Desfoque);
+                    if (tr.PresoNome != null) sb.AppendLine("- preso: " + tr.PresoNome + "." + tr.PresoAncora + (tr.PresoAtraso > 0 ? " atraso " + tr.PresoAtraso : ""));
+                    if (tr.Piscada) sb.AppendLine("- piscada: sim" + (tr.PiscadaSeed != 0 ? " seed " + tr.PiscadaSeed : ""));
+                    if (tr.TemHalo) sb.AppendLine("- halo: " + tr.HaloR + " " + tr.HaloG + " " + tr.HaloB + " " + tr.HaloRaio + " " + tr.HaloAlfa + (tr.HaloSeed != 0 ? " seed " + tr.HaloSeed : ""));
                     foreach (var ch in tr.Chaves) sb.AppendLine("- " + ChaveTexto(ch));
                 }
                 foreach (var fa in cena.Falas)
@@ -4148,7 +4710,13 @@ namespace Motor2D
             }
             else if (ch.TemEscalaX) sb.Append(" escala-x ").Append(Texto.FormatarEscala(ch.EscalaX));
             else if (ch.TemEscalaY) sb.Append(" escala-y ").Append(Texto.FormatarEscala(ch.EscalaY));
-            if (ch.TemRotacao) sb.Append(" rotacao ").Append(Texto.FormatarRotacao(ch.Rotacao));
+            if (ch.TemRotacao)
+            {
+                // giro de rolamento sai equivalente em -360..360: o texto
+                // expandido volta a conferir sem a marca interna Rolando
+                int rotTexto = ch.Rolando ? ((ch.Rotacao + 18000) % 36000 + 36000) % 36000 - 18000 : ch.Rotacao;
+                sb.Append(" rotacao ").Append(Texto.FormatarRotacao(rotTexto));
+            }
             if (ch.TemEspelho) sb.Append(ch.Espelho ? " espelho sim" : " espelho nao");
             if (ch.TemOpacidade) sb.Append(" opacidade ").Append(ch.Opacidade);
             if (ch.TemAltura) sb.Append(" altura ").Append(ch.Altura);

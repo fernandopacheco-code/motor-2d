@@ -62,4 +62,12 @@
 - CRITERIO 57-prancha-qa: PASSOU - prancha saiu 3 (3=defeito); pivo fora do piso=True, caixa fora=True, area preta=True, pico de diferenca=True; quadro 1080x1920=True, overlay chao verde + pivo magenta=True, relatorio=True
 - CRITERIO 58-estrito-chao-debug: PASSOU - conferir normal avisa terrestre sem poly=True (saiu 0); --estrito barra so a cena 1=True (saiu 3); aereo declarado + poly passam=True; prancha sem --debug limpa=True, com --debug poly+pivos=True
 
+- CRITERIO 59-sombra-recorte: PASSOU - silhueta +10px: direita do corpo=145 (escurece), esquerda=200 (fundo puro); com altura 120 e rotacao 10 a sombra segue no chao (direita=145, base do corpo y=1397); override por trilha sobre cena procedural=145; erros=
+- CRITERIO 60-tint-halo-vinheta: PASSOU - tint 255 128 0 a 20% sobre branco=(255,229,204) esperado (255,229,204); halo perto=159 longe=100 tremor 12q=157 deterministico=True; vinheta canto=60 centro=100; erros=
+- CRITERIO 61-preso-rolar: PASSOU - moeda presa a mao com atraso 2: centro x em 24q=562 (esperado 563); rolar 620px raio 40: fim em 820 1560 giro acumulado=888 graus (sem teto de 360); expandido confere=True; erros=
+- CRITERIO 62-piscada: PASSOU - 240q (10s) seed 42: 2 piscadas de 4q (um desenho em twos), 8 quadros fechados; mesma seed repete identico=True; erros=
+- CRITERIO 63-multiplano-desfoque: PASSOU - batente frente parallax 160 cobre o ator=True; pan 100: marca do fundo (50) andou 50px, batente (160) andou 160px; gradiente da borda desfoque 8=11px x nitido=0px; cache mesma referencia=True (1054ms -> 0ms); render 6 quadros 540x960 com desfoque=57ms sem=54ms; erros=
+- CRITERIO 64-particulas-poeira: PASSOU - 120 particulas seed 9: 2388px de brilho dentro da area, 0 fora; mesmo quadro repete identico=True; drift 30q->60q mudou 2800px; erros=
+- CRITERIO 65-amostragem-ab: PASSOU - listras 4px escala 40 girando 0,4 grau/desenho, 9 desenhos 540x960: vizinho fervilhar=6.1 serrilhado=29.4 tempo=34ms; suave fervilhar=6.1 serrilhado=25.6 tempo=108ms; area fervilhar=1.0 serrilhado=5.1 tempo=383ms; recomendacao: padrao segue vizinho (compatibilidade bit a bit); cena de maquete com micro-movimento usa area
+
 RESULTADO: prova verde, todos os criterios passaram.
