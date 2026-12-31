@@ -84,6 +84,10 @@ def main():
     ap.add_argument("--pad", type=int, default=6)
     ap.add_argument("--olhar", default=None)
     ap.add_argument("--postura", default=None)
+    ap.add_argument("--sem-sombra", action="store_true",
+                    help="zera o veu de alfa<=80 (sombra assada) na ingestao")
+    ap.add_argument("--permitir-borda", action="store_true",
+                    help="assume figura encostando na borda da folha (padrao: recusa)")
     args = ap.parse_args()
 
     if not args.modelo or not os.path.isfile(args.modelo):
@@ -117,6 +121,10 @@ def main():
             cmd += ["--olhar", args.olhar]
         if args.postura:
             cmd += ["--postura", args.postura]
+        if args.sem_sombra:
+            cmd += ["--sem-sombra"]
+        if args.permitir_borda:
+            cmd += ["--permitir-borda"]
         print("+", " ".join(cmd))
         return subprocess.call(cmd)
 

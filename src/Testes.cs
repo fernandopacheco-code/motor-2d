@@ -749,6 +749,7 @@ namespace Motor2D
                 }
                 var fundoA = new Bitmap(1080, 1920); fundoA.Fill(0x20, 0x40, 0x60, 255);
                 File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoA));
+                File.WriteAllText(Path.Combine(pz, "cenarios", "fundo.cenario.json"), "{ \"schema\": 1, \"walkablePoly\": [[0,1000],[1080,1000],[1080,1920],[0,1920]] }");
                 string cab = "# Avisos\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 192\n\n## Elenco\n\n- alto\n- baixo\n\n## Acervo\n\n- alto:a = personagens/alto/poses/a.png\n- baixo:a = personagens/baixo/poses/a.png\n\n";
                 string cenaRuim = "## Cena 1\n\n- exposicao: twos\n- duracao: 96q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n" +
                     "### Trilha baixo\n\n- ancora: pes\n- 0q pose baixo:a em 540 1555 escala 60 rotacao 0 espelho nao corte\n\n" +
@@ -1205,6 +1206,7 @@ namespace Motor2D
                 string pz = Path.Combine(varDir, "proj-c41-estrito");
                 var fundoE = new Bitmap(1080, 1920); fundoE.Fill(0x20, 0x40, 0x60, 255);
                 BaseTeste(pz, fundoE);
+                File.WriteAllText(Path.Combine(pz, "cenarios", "fundo.cenario.json"), "{ \"schema\": 1, \"walkablePoly\": [[0,1000],[1080,1000],[1080,1920],[0,1920]] }");
                 File.WriteAllText(Path.Combine(pz, "episodio.md"), CabecalhoTeste(24) +
                     "## Cena 1\n\n- exposicao: twos\n- duracao: 24q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho sim corte\n");
                 string mdE = Path.Combine(pz, "episodio.md");
@@ -1723,6 +1725,183 @@ namespace Motor2D
                 bool semSalto = !string.Join("\n", epC.Avisos).Contains("salto/teleporte");
                 bool ok54 = okConf && piorDeslizePe <= 2.0 && plantasAvancam && Math.Abs(xFim - 540) <= 2 && rotMax >= 500 && semSalto;
                 Registra("54-pe-plantado", ok54, "deslize do pe de apoio dentro do passo: pior " + piorDeslizePe.ToString("0.0") + "px por desenho (plantado); plantas em x=" + string.Join(",", plantas.ConvertAll(v => ((int)Math.Round(v)).ToString())) + " (avancam ~105px por passo); pivo termina x=" + xFim + " (ate 540); pendulo " + rotMin + ".." + rotMax + " centigraus; sem aviso de salto=" + semSalto + "; erros=" + string.Join(";", epC.Erros));
+            }
+
+
+
+            // --- C55: extrator checa as 4 bordas da folha bruta + ingestao completa
+            {
+                string pz = Path.Combine(varDir, "proj-extrator-bordas");
+                Directory.CreateDirectory(pz);
+                // folha com figura cortada no topo e na base + figura normal
+                var folhaCortada = new Bitmap(420, 320); folhaCortada.Fill(239, 219, 181, 255);
+                for (int y = 0; y < 320; y++) for (int x = 70; x < 150; x++) folhaCortada.Set(x, y, 180, 40, 40, 255);
+                for (int y = 60; y < 280; y++) for (int x = 260; x < 340; x++) folhaCortada.Set(x, y, 40, 60, 180, 255);
+                string folhaCortadaPath = Path.Combine(pz, "folha-cortada.png");
+                File.WriteAllBytes(folhaCortadaPath, Png.Encode(folhaCortada));
+                string saidaCortada = Path.Combine(pz, "personagens", "cortado");
+                var rRecusa = RodarExe("extrair-folha \"" + folhaCortadaPath + "\" --personagem cortado --poses a,b --saida \"" + saidaCortada + "\"");
+                bool recusouBorda = rRecusa.Item1 != 0 && rRecusa.Item2.Contains("borda da folha") && rRecusa.Item2.Contains("topo") && rRecusa.Item2.Contains("base");
+                var rPermite = RodarExe("extrair-folha \"" + folhaCortadaPath + "\" --personagem cortado --poses a,b --saida \"" + saidaCortada + "\" --permitir-borda");
+                bool permitiu = rPermite.Item1 == 0 && rPermite.Item2.Contains("AVISO borda");
+                // folha limpa: contato magenta automatico, alfa<10 zerado, --sem-sombra zera veu
+                var folhaLimpa = new Bitmap(420, 320); folhaLimpa.Fill(239, 219, 181, 255);
+                for (int y = 40; y < 290; y++) for (int x = 160; x < 260; x++) folhaLimpa.Set(x, y, 180, 40, 40, 255);
+                string folhaLimpaPath = Path.Combine(pz, "folha-limpa.png");
+                File.WriteAllBytes(folhaLimpaPath, Png.Encode(folhaLimpa));
+                string saidaLimpa = Path.Combine(pz, "personagens", "limpo");
+                var rLimpa = RodarExe("extrair-folha \"" + folhaLimpaPath + "\" --personagem limpo --poses a --saida \"" + saidaLimpa + "\" --sem-sombra");
+                string contatoPath = Path.Combine(saidaLimpa, "folha-contato-limpo.png");
+                bool contatoOk = false, alfaOk = false, veuOk = false;
+                if (rLimpa.Item1 == 0 && File.Exists(contatoPath))
+                {
+                    var contato = Png.Load(contatoPath);
+                    contatoOk = Cor(contato, 2, 2, 255, 0, 255);
+                    var pose = Png.Load(Path.Combine(saidaLimpa, "poses", "a.png"));
+                    alfaOk = true; veuOk = true;
+                    for (int i = 3; i < pose.Px.Length; i += 4)
+                    {
+                        if (pose.Px[i] > 0 && pose.Px[i] < 10) alfaOk = false;
+                        if (pose.Px[i] > 0 && pose.Px[i] <= 80) veuOk = false;
+                    }
+                }
+                bool ok55 = recusouBorda && permitiu && rLimpa.Item1 == 0 && contatoOk && alfaOk && veuOk && rLimpa.Item2.Contains("veuRemovido=");
+                Registra("55-extrator-bordas-ingestao", ok55, "figura cortada topo+base recusada=" + recusouBorda + " (saiu " + rRecusa.Item1 + "); --permitir-borda assume com aviso=" + permitiu + "; folha limpa: contato magenta=" + contatoOk + ", alfa<10 zerado=" + alfaOk + ", --sem-sombra sem veu alfa<=80=" + veuOk);
+            }
+
+            // --- C56: limpeza figura toda sem furar manga, revisao, franja, furo da folha
+            {
+                string pz = Path.Combine(varDir, "proj-limpeza-bloco4");
+                Directory.CreateDirectory(pz);
+                var img = new Bitmap(700, 700);
+                for (int y = 50; y < 550; y++) for (int x = 100; x < 500; x++) img.Set(x, y, 40, 30, 20, 255); // contorno escuro
+                for (int y = 70; y < 530; y++) for (int x = 120; x < 480; x++) img.Set(x, y, 150, 40, 40, 255); // tronco/manga
+                for (int y = 150; y < 250; y++) for (int x = 200; x < 300; x++) img.Set(x, y, 239, 219, 181, 255); // fundo entre braco e tronco (ilha fechada, metade de cima)
+                for (int y = 70; y < 530; y++) for (int x = 520; x < 680; x++) img.Set(x, y, 200, 180, 150, 255); // saia clara
+                for (int y = 150; y < 250; y++) for (int x = 560; x < 640; x++) img.Set(x, y, 239, 219, 181, 255); // mancha creme: revisao, nao apaga
+                for (int y = 100; y < 220; y++) img.Set(99, y, 150, 40, 40, 60); // franja/halo 1px
+                for (int y = 350; y < 386; y++) for (int x = 350; x < 386; x++) img.Set(x, y, 0, 0, 0, 0); // furo interno novo 36x36
+                var folhaOrigem = new Bitmap(700, 700); folhaOrigem.Fill(239, 219, 181, 255); // fundo bege nos cantos
+                for (int y = 300; y < 450; y++) for (int x = 300; x < 450; x++) folhaOrigem.Set(x, y, 150, 40, 40, 255); // pintura onde o furo mapeia
+                File.WriteAllBytes(Path.Combine(pz, "folha.png"), Png.Encode(folhaOrigem));
+                var epL = new Episodio { Diretorio = pz };
+                var infoL = new PoseInfo { Nome = "teste:bloco4", Img = img, Folha = "folha.png", RetX = 0, RetY = 0, RetW = 700, RetH = 700, Pad = 0 };
+                var res = Limpeza.LimparPose(epL, infoL);
+                int ilhaRestante = 0, manchaRestante = 0;
+                for (int y = 150; y < 250; y++) for (int x = 200; x < 300; x++)
+                    if (res.Limpa.Px[res.Limpa.Idx(x, y) + 3] >= 128) ilhaRestante++;
+                for (int y = 150; y < 250; y++) for (int x = 560; x < 640; x++)
+                    if (res.Limpa.Px[res.Limpa.Idx(x, y) + 3] >= 128) manchaRestante++;
+                bool mangaIntacta = res.Limpa.Px[res.Limpa.Idx(150, 200) + 3] >= 128 && res.Limpa.Px[res.Limpa.Idx(400, 200) + 3] >= 128;
+                bool ok56 = !res.Recusada && ilhaRestante == 0 && mangaIntacta && manchaRestante == 80 * 100
+                    && res.RevisaoComponentes >= 1 && res.FranjaRemovidos >= 100 && res.FurosRestaurados == 36 * 36;
+                Registra("56-limpeza-figura-toda", ok56, "fundo entre braco e tronco removido (restante " + ilhaRestante + "px), manga intacta=" + mangaIntacta + "; mancha creme preservada " + manchaRestante + "px e marcada revisao=" + res.RevisaoComponentes + "comp/" + res.RevisaoPx + "px; franja removida=" + res.FranjaRemovidos + "px; furo restaurado da folha=" + res.FurosRestaurados + "px");
+            }
+
+            // --- C57: prancha QA 1080p acusa os 4 defeitos
+            {
+                string pz = Path.Combine(varDir, "proj-prancha-qa");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoQ = new Bitmap(1600, 1920);
+                for (int y = 0; y < 1920; y++) for (int x = 0; x < 1600; x++)
+                    if (x < 800) fundoQ.Set(x, y, 0x20, 0x40, 0xC0, 255); else fundoQ.Set(x, y, 0xC0, 0x40, 0x20, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoQ));
+                File.WriteAllText(Path.Combine(pz, "cenarios", "fundo.cenario.json"),
+                    "{\n  \"schema\": 1,\n  \"walkablePoly\": [[100,1200],[980,1200],[980,1800],[100,1800]]\n}\n");
+                var pretoQ = new Bitmap(1080, 1920); pretoQ.Fill(0, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "preto.png"), Png.Encode(pretoQ));
+                var poseQ = new Bitmap(200, 400); poseQ.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseQ));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"gaze\": \"frente\" }\n  ]\n}");
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    "# Prancha QA\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n" +
+                    "## Cena 1\n\n- exposicao: fluida\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: pan\n- zoom: 1000\n- 0q em 0 0 corte\n- 23q em 0 0 corte\n- 24q em 520 0 corte\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 900 escala 100 rotacao 0 espelho nao corte\n- 24q em 2000 1500 corte\n" +
+                    "\n## Cena 2\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n\n### Camadas\n\n- fundo: cenarios/preto.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n");
+                string saidaQ = Path.Combine(pz, "prancha");
+                var rQ = RodarExe("prancha \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + saidaQ + "\" --debug");
+                bool pivoFora = rQ.Item2.Contains("pivo fora do piso");
+                bool caixaFora = rQ.Item2.Contains("caixa fora do quadro");
+                bool areaPreta = rQ.Item2.Contains("area preta");
+                bool pico = rQ.Item2.Contains("pico de diferenca");
+                bool overlayOk = false, dimsOk = false;
+                string q0Path = Path.Combine(saidaQ, "c01-q0000.png");
+                if (File.Exists(q0Path))
+                {
+                    var q0 = Png.Load(q0Path);
+                    dimsOk = q0.W == 1080 && q0.H == 1920;
+                    bool verde = false, magenta = false;
+                    for (int i = 0; i < q0.Px.Length; i += 4)
+                    {
+                        if (q0.Px[i] == 0 && q0.Px[i + 1] == 255 && q0.Px[i + 2] == 0) verde = true;
+                        if (q0.Px[i] == 255 && q0.Px[i + 1] == 0 && q0.Px[i + 2] == 255) magenta = true;
+                    }
+                    overlayOk = verde && magenta;
+                }
+                bool relOk = File.Exists(Path.Combine(saidaQ, "relatorio-prancha.md"));
+                bool ok57 = rQ.Item1 == 3 && pivoFora && caixaFora && areaPreta && pico && dimsOk && overlayOk && relOk;
+                Registra("57-prancha-qa", ok57, "prancha saiu " + rQ.Item1 + " (3=defeito); pivo fora do piso=" + pivoFora + ", caixa fora=" + caixaFora + ", area preta=" + areaPreta + ", pico de diferenca=" + pico + "; quadro 1080x1920=" + dimsOk + ", overlay chao verde + pivo magenta=" + overlayOk + ", relatorio=" + relOk);
+            }
+
+
+
+            // --- C58: emenda - estrito barra terrestre sem walkablePoly; prancha debug
+            {
+                string pz = Path.Combine(varDir, "proj-estrito-chao");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                var fundoE = new Bitmap(1080, 1920); fundoE.Fill(0x20, 0x40, 0x60, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoE));
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "ceu.png"), Png.Encode(fundoE));
+                File.WriteAllText(Path.Combine(pz, "cenarios", "ceu.cenario.json"),
+                    "{\n  \"schema\": 1,\n  \"tipo\": \"aereo\"\n}\n");
+                File.WriteAllText(Path.Combine(pz, "cenarios", "chao.cenario.json"),
+                    "{\n  \"schema\": 1,\n  \"walkablePoly\": [[100,1200],[980,1200],[980,1800],[100,1800]]\n}\n");
+                File.Copy(Path.Combine(pz, "cenarios", "fundo.png"), Path.Combine(pz, "cenarios", "chao.png"), true);
+                var poseE = new Bitmap(200, 400); poseE.Fill(192, 0, 0, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(poseE));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\", \"gaze\": \"frente\" }\n  ]\n}");
+                string cabE = "# Estrito chao\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 144\n\n## Elenco\n\n- teste\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n\n";
+                Func<int, string, string, string> cenaE = (n, camada, extra) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n" + extra + "\n### Camadas\n\n- fundo: cenarios/" + camada + " parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao corte\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), cabE
+                    + cenaE(1, "fundo.png", "") + "\n"
+                    + cenaE(2, "ceu.png", "- chao: aereo\n") + "\n"
+                    + cenaE(3, "chao.png", ""));
+                var rNormal = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\"");
+                var rEstrito = RodarExe("conferir \"" + Path.Combine(pz, "episodio.md") + "\" --estrito");
+                bool normalAvisa = rNormal.Item1 == 0 && rNormal.Item2.Contains("cena 1: cenario terrestre sem walkablePoly");
+                bool estritoBarra = rEstrito.Item1 == 3 && rEstrito.Item2.Contains("ERRO (--estrito): cena 1: cenario terrestre sem walkablePoly")
+                    && !rEstrito.Item2.Contains("cena 2: cenario terrestre") && !rEstrito.Item2.Contains("cena 3: cenario terrestre");
+                // sem a cena terrestre: aereo declarado + poly declarado passam no estrito
+                File.WriteAllText(Path.Combine(pz, "episodio-ok.md"), cabE.Replace("quadros: 144", "quadros: 96")
+                    + cenaE(1, "ceu.png", "- chao: aereo\n") + "\n" + cenaE(2, "chao.png", ""));
+                var rOk = RodarExe("conferir \"" + Path.Combine(pz, "episodio-ok.md") + "\" --estrito");
+                bool okPassa = rOk.Item1 == 0;
+                // prancha: sem --debug quadro limpo; com --debug poly verde + cruz magenta
+                string saidaSem = Path.Combine(pz, "prancha-sem-debug");
+                string saidaCom = Path.Combine(pz, "prancha-com-debug");
+                RodarExe("prancha \"" + Path.Combine(pz, "episodio-ok.md") + "\" --saida \"" + saidaSem + "\"");
+                RodarExe("prancha \"" + Path.Combine(pz, "episodio-ok.md") + "\" --saida \"" + saidaCom + "\" --debug");
+                Func<string, bool> temOverlay = pasta =>
+                {
+                    string arq = Path.Combine(pasta, "c02-q0000.png");
+                    if (!File.Exists(arq)) return false;
+                    var b = Png.Load(arq);
+                    bool verde = false, magenta = false;
+                    for (int i = 0; i < b.Px.Length; i += 4)
+                    {
+                        if (b.Px[i] == 0 && b.Px[i + 1] == 255 && b.Px[i + 2] == 0) verde = true;
+                        if (b.Px[i] == 255 && b.Px[i + 1] == 0 && b.Px[i + 2] == 255) magenta = true;
+                    }
+                    return verde && magenta;
+                };
+                bool semDebugLimpo = !temOverlay(saidaSem);
+                bool comDebugDesenha = temOverlay(saidaCom);
+                bool ok58 = normalAvisa && estritoBarra && okPassa && semDebugLimpo && comDebugDesenha;
+                Registra("58-estrito-chao-debug", ok58, "conferir normal avisa terrestre sem poly=" + normalAvisa + " (saiu " + rNormal.Item1 + "); --estrito barra so a cena 1=" + estritoBarra + " (saiu " + rEstrito.Item1 + "); aereo declarado + poly passam=" + okPassa + "; prancha sem --debug limpa=" + semDebugLimpo + ", com --debug poly+pivos=" + comDebugDesenha);
             }
 
 

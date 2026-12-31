@@ -133,9 +133,16 @@ conferência; o conferir e o render só veem marcos comuns):
   sem o freio smoothstep a cada passo. Sem `peApoio`, a caminhada
   legada fica bit a bit igual
 - **`Motor2D quadro <projeto> <cena> <quadro> --saida arq.png`** e
-  **`Motor2D prancha <projeto> --saida pasta`**: 1 quadro ou 2 quadros
-  por cena (1/4 e 3/4) renderizados para verificação visual antes da
-  entrega — o conferir não enxerga o chão do cenário; a prancha sim
+  **`Motor2D prancha <projeto> --saida pasta [--debug]`**: prancha de
+  QA em 1080×1920 amostrando cada marco de trilha/câmera, antes/depois
+  de cada corte e primeiro/último quadro de cada cena, com checagens
+  automáticas por amostra (pivô fora do `walkablePoly`, caixa inteira
+  fora do quadro, área preta >50% e pico de diferença entre quadros
+  são defeito e a prancha sai com código 3; caixa cortada e preto
+  >2% são aviso) e relatório em `relatorio-prancha.md`. Com
+  `--debug`, desenha a linha do `walkablePoly` (verde) e a cruz dos
+  pivôs (magenta) sobre os quadros — o conferir não enxerga o chão
+  do cenário; a prancha sim
 
 Travas de pipeline (avisos, nunca erros; a ordem do roteiro é soberana,
 sem z-sort automático):
@@ -153,16 +160,29 @@ sem z-sort automático):
   das poses irmãs da mesma postura — pose ajoelhada não é comparada
   com pose em pé
 - **`limpar-recortes --saida <pasta>`**: remove fundo preso em ilhas
-  fechadas (triângulo entre as pernas) numa cópia, com relatório de
-  pixels removidos e folha de contato antes × depois sobre magenta.
-  Nunca sobrescreve o projeto
+  fechadas em qualquer altura da figura (triângulo entre as pernas,
+  fundo entre braço e tronco) e placa da base, numa cópia, sem furar
+  manga/túnica: candidato sem contorno decisivo fora da base não é
+  apagado cego, vai pra revisão no relatório. Tira franja/halo de
+  1px (alfa <128 encostando em transparente) e restaura furo interno
+  pequeno da folha de origem quando o sidecar aponta pra ela.
+  Relatório com pixels removidos/franja/furos/revisão e folha de
+  contato de toda pose alterada (antes × depois × removidos sobre
+  magenta). Nunca sobrescreve o projeto
 - **`recalcular-pivos --saida <pasta>`**: estima o ponto médio entre
   os pés pelas linhas inferiores do alfa e escreve sidecars novos
   numa cópia, com relatório de quanto cada pivô moveu
 - **extrator de folha versionado**: `Motor2D extrair-folha folha.png
   --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam`
   divide a folha em poses, recorta com padding declarado (padrão 6px),
-  grava o pivô entre os pés e o `hashPng` (SHA-256) no sidecar. A
+  grava o pivô entre os pés e o `hashPng` (SHA-256) no sidecar.
+  Antes do recorte, checa as 4 bordas da folha bruta e recusa
+  ingestão de figura encostando em qualquer borda (geração cortou a
+  figura; `--permitir-borda` assume o corte com aviso). Alfa <10 é
+  zerado, furo interno novo da máscara é restaurado por difusão dos
+  vizinhos, `--sem-sombra` zera o véu de alfa ≤80 (sombra assada) na
+  origem com contagem reportada, e toda ingestão gera a folha de
+  contato magenta dos assets novos. A
   convenção: `retangulo` é a caixa da figura na folha sem padding,
   PNG = `retangulo + 2*pad`, pivô em coordenadas do PNG — e o
   `conferir` exige essa conta e o hash, então asset trocado sem
@@ -205,7 +225,12 @@ sem z-sort automático):
   justificativa registrada no `aceitos.txt` do projeto
   (`trecho do aviso | motivo`, uma exceção por linha). Sem a flag,
   nada muda. O limite de buracos de alfa do validador é
-  proporcional à área opaca (0,6%, piso de 600px)
+  proporcional à área opaca (0,6%, piso de 600px). No `--estrito`,
+  cenário terrestre sem `walkablePoly` declarado é **erro** (não
+  passa batido por ausência de polígono, e `aceitos.txt` não
+  justifica): declare o polígono no `.cenario.json` da camada base
+  ou, sendo céu/aéreo, declare `- chao: aereo` na cena (ou
+  `"tipo": "aereo"` no sidecar). Fora do estrito é aviso
 - **pivô respeita dobradiça**: `recalcular-pivos` pula objetos e
   poses com `"pivoManual": true` no sidecar (o editor grava esse
   campo ao marcar o pivô clicando) e estima o Y na sola nas poses
@@ -259,7 +284,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 54 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 58 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
@@ -283,7 +308,8 @@ Motor2D expandir episodio.md
 Motor2D validar-poses projeto [--estrito]
 Motor2D limpar-recortes projeto --saida limpeza-prova
 Motor2D recalcular-pivos projeto --saida pivos-prova
-Motor2D extrair-folha folha.png --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam
+Motor2D extrair-folha folha.png --personagem miriam --poses m01,m02 --saida projeto/personagens/miriam [--sem-sombra]
+Motor2D prancha projeto --saida prancha-qa --debug
 Motor2D render episodio.md --saida saida --largura 1080 --altura 1920 --crf 18
 ```
 

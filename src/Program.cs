@@ -157,6 +157,12 @@ namespace Motor2D
                             int semJustificativa = Aceitos.Imprimir(ep.Diretorio, ep.Avisos, estrito);
                             foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
                             if (ep.Erros.Count > 0) { Console.WriteLine("CONFERENCIA_FALHOU"); return 2; }
+                            if (estrito && ep.ErrosEstritos.Count > 0)
+                            {
+                                foreach (string e in ep.ErrosEstritos) Console.WriteLine("ERRO (--estrito): " + e);
+                                Console.WriteLine("CONFERENCIA_ESTRITA_FALHOU errosEstritos=" + ep.ErrosEstritos.Count);
+                                return 3;
+                            }
                             if (estrito && semJustificativa > 0)
                             {
                                 Console.WriteLine("CONFERENCIA_ESTRITA_FALHOU avisosSemJustificativa=" + semJustificativa + " (registre em aceitos.txt: trecho do aviso | motivo)");
@@ -247,34 +253,20 @@ namespace Motor2D
                     case "prancha":
                         {
                             // prancha <projeto> --saida pasta [--largura N --altura N]
-                            // 2 quadros por cena (1/4 e 3/4 da duracao) pra verificacao visual.
+                            // QA 1080p (Bloco 4/A11): marcos, antes/depois de cada
+                            // corte, primeiro/ultimo quadro, overlay pivo+chao e
+                            // checagens automaticas; defeito = saida 3.
                             string md = ResolverMd(args[1]);
-                            string saida = null; int largura = 576, altura = 1024;
+                            string saida = null; int largura = 1080, altura = 1920; bool debug = false;
                             for (int i = 2; i < args.Length; i++)
                             {
                                 if (args[i] == "--saida") saida = args[++i];
                                 else if (args[i] == "--largura") largura = int.Parse(args[++i]);
                                 else if (args[i] == "--altura") altura = int.Parse(args[++i]);
+                                else if (args[i] == "--debug") debug = true;
                             }
                             if (saida == null) { Console.WriteLine("ERRO: --saida obrigatorio"); return 1; }
-                            var ep = Carregador.Carregar(md);
-                            foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
-                            if (ep.Erros.Count > 0) return 2;
-                            Directory.CreateDirectory(saida);
-                            int n = 0;
-                            for (int i = 0; i < ep.Cenas.Count; i++)
-                            {
-                                int dur = ep.Cenas[i].Duracao;
-                                foreach (int q in new[] { dur / 4, dur * 3 / 4 })
-                                {
-                                    var bmp = Compositor.RenderCena(ep, i, q, largura, altura);
-                                    string arq = Path.Combine(saida, "c" + ep.Cenas[i].Numero.ToString("D2") + "-q" + q + ".png");
-                                    File.WriteAllBytes(arq, Png.Encode(bmp));
-                                    n++;
-                                }
-                            }
-                            Console.WriteLine("PRANCHA_OK quadros=" + n + " pasta=" + saida);
-                            return 0;
+                            return PranchaQa.Executar(md, saida, largura, altura, debug);
                         }
                     case "testar": return Testes.Executar(args[1]);
                     default: Console.WriteLine("modo desconhecido: " + args[0]); return 1;

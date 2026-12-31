@@ -57,4 +57,9 @@
 - CRITERIO 53-pose-base: PASSOU - agachada pintada na metade (200px, corpoPx 100 contra base 200) renderiza 400px de altura com escala 100 (herdou a razao da poseBase); sem corpoPx renderiza 200px e avisa=True; erros=
 - CRITERIO 54-pe-plantado: PASSOU - deslize do pe de apoio dentro do passo: pior 0.8px por desenho (plantado); plantas em x=166,271,376,481 (avancam ~105px por passo); pivo termina x=540 (ate 540); pendulo -747..747 centigraus; sem aviso de salto=True; erros=
 
+- CRITERIO 55-extrator-bordas-ingestao: PASSOU - figura cortada topo+base recusada=True (saiu 1); --permitir-borda assume com aviso=True; folha limpa: contato magenta=True, alfa<10 zerado=True, --sem-sombra sem veu alfa<=80=True
+- CRITERIO 56-limpeza-figura-toda: PASSOU - fundo entre braco e tronco removido (restante 0px), manga intacta=True; mancha creme preservada 8000px e marcada revisao=1comp/8000px; franja removida=120px; furo restaurado da folha=1296px
+- CRITERIO 57-prancha-qa: PASSOU - prancha saiu 3 (3=defeito); pivo fora do piso=True, caixa fora=True, area preta=True, pico de diferenca=True; quadro 1080x1920=True, overlay chao verde + pivo magenta=True, relatorio=True
+- CRITERIO 58-estrito-chao-debug: PASSOU - conferir normal avisa terrestre sem poly=True (saiu 0); --estrito barra so a cena 1=True (saiu 3); aereo declarado + poly passam=True; prancha sem --debug limpa=True, com --debug poly+pivos=True
+
 RESULTADO: prova verde, todos os criterios passaram.

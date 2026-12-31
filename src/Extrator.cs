@@ -28,6 +28,8 @@ namespace Motor2D
         public int PivoX, PivoY;
         public int Pad;
         public string HashPng;
+        public int VeuRemovido;      // --sem-sombra: px de alfa <=80 zerados na origem
+        public int FurosRestaurados; // buraco interno novo tapado por difusao dos vizinhos
     }
 
     static class Extrator
@@ -42,12 +44,44 @@ namespace Motor2D
             public int Largura;
         }
 
-        public static List<ResultadoExtracao> Extrair(Bitmap folha, string personagem, IList<string> codigos, int pad, Bitmap mascaraExterna = null)
+        // Checagem das 4 bordas direto na folha bruta (Bloco 4 / A2-A3): figura
+        // encostando em qualquer borda provavelmente nasceu cortada na geracao;
+        // o padding do recorte esconderia o corte das travas posteriores.
+        // Devolve contagem de px de figura por borda [topo, base, esquerda, direita].
+        public static int[] BordasTocadas(Bitmap folha, Bitmap mascaraExterna = null)
+        {
+            bool[] m = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha);
+            int w = folha.W, h = folha.H;
+            var contagem = new int[4];
+            for (int x = 0; x < w; x++)
+            {
+                if (m[x]) contagem[0]++;
+                if (m[(h - 1) * w + x]) contagem[1]++;
+            }
+            for (int y = 0; y < h; y++)
+            {
+                if (m[y * w]) contagem[2]++;
+                if (m[y * w + w - 1]) contagem[3]++;
+            }
+            return contagem;
+        }
+        public static readonly string[] NomesBorda = { "topo", "base", "esquerda", "direita" };
+
+        public static List<ResultadoExtracao> Extrair(Bitmap folha, string personagem, IList<string> codigos, int pad, Bitmap mascaraExterna = null, bool permitirBorda = false, bool semSombra = false)
         {
             if (folha == null) throw new ArgumentException("folha nula");
             if (codigos == null || codigos.Count == 0) throw new ArgumentException("nenhuma pose pedida");
             if (pad < 0 || pad > 64) throw new ArgumentException("pad fora de 0..64: " + pad);
             bool[] mascara = mascaraExterna != null ? MascaraExterna(folha, mascaraExterna) : MascaraBase(folha);
+            if (!permitirBorda)
+            {
+                int[] bordas = BordasTocadas(folha, mascaraExterna);
+                var tocadas = new List<string>();
+                for (int i = 0; i < 4; i++) if (bordas[i] > 0) tocadas.Add(NomesBorda[i] + " (" + bordas[i] + "px)");
+                if (tocadas.Count > 0)
+                    throw new Exception("figura encostando na borda da folha bruta: " + string.Join(", ", tocadas) +
+                        " - ingestao recusada (geracao provavelmente cortou a figura; regenere com margem ou use --permitir-borda assumindo o corte)");
+            }
             var sementes = ComponentesFaixa(mascara, folha.W, folha.H, codigos.Count);
             if (sementes.Count == 0) throw new Exception("nenhuma figura encontrada na folha");
             var regioes = Atribuir(mascara, folha.W, folha.H, sementes);
@@ -57,7 +91,7 @@ namespace Motor2D
             regioes.Sort((a, b) => CentroX(a, folha.W).CompareTo(CentroX(b, folha.W)));
             var saida = new List<ResultadoExtracao>();
             for (int i = 0; i < codigos.Count; i++)
-                saida.Add(Recortar(folha, regioes[i], personagem + ":" + codigos[i], pad));
+                saida.Add(Recortar(folha, regioes[i], personagem + ":" + codigos[i], pad, semSombra));
             return saida;
         }
 
@@ -402,7 +436,7 @@ namespace Motor2D
         }
 
         // ---------- recorte ----------
-        static ResultadoExtracao Recortar(Bitmap folha, bool[] regiao, string nome, int pad)
+        static ResultadoExtracao Recortar(Bitmap folha, bool[] regiao, string nome, int pad, bool semSombra = false)
         {
             int w = folha.W, h = folha.H;
             int minX = w, minY = h, maxX = -1, maxY = -1;
@@ -431,6 +465,13 @@ namespace Motor2D
                 }
             alfa = ManterComponentesRelevantes(alfa, retW, retH);
             alfa = PreencherEntalhes(alfa, retW, retH);
+            // --sem-sombra: remove a sombra assada na origem (veu de alfa <=80,
+            // o mesmo que o modo procedural apaga em cena - mas aqui nao some
+            // veu legitimo da pintura em silencio: a contagem e reportada).
+            int veuRemovido = 0;
+            if (semSombra)
+                for (int i = 0; i < alfa.Length; i++)
+                    if (alfa[i] > 0 && alfa[i] <= 80) { alfa[i] = 0; veuRemovido++; }
             var img = new Bitmap(retW + 2 * pad, retH + 2 * pad);
             for (int y = 0; y < retH; y++)
                 for (int x = 0; x < retW; x++)
@@ -440,6 +481,10 @@ namespace Motor2D
                     img.Px[di] = folha.Px[si]; img.Px[di + 1] = folha.Px[si + 1]; img.Px[di + 2] = folha.Px[si + 2];
                     img.Px[di + 3] = alfa[y * retW + x];
                 }
+            // furo interno novo (pos-mascara/BiRefNet) nao entra no asset:
+            // transparente cercado de opaco e restaurado por difusao dos
+            // vizinhos (cor e alfa), como na correcao da manga da Etapa 3.1.
+            int furosRestaurados = RestaurarFurosInternos(img);
             int pivoX, pivoY;
             PivoPes(alfa, retW, retH, out pivoX, out pivoY);
             byte[] png = Png.Encode(img);
@@ -453,8 +498,75 @@ namespace Motor2D
                 RetX = minX, RetY = minY, RetW = retW, RetH = retH,
                 PivoX = pivoX + pad, PivoY = pivoY + pad,
                 Pad = pad,
-                HashPng = hash
+                HashPng = hash,
+                VeuRemovido = veuRemovido,
+                FurosRestaurados = furosRestaurados
             };
+        }
+
+        // Transparente cercado (nao alcanca a borda) pequeno em relacao a
+        // figura = furo novo da mascara, nao vao legitimo (braco/tronco,
+        // entre pernas): restaura por difusao iterativa dos vizinhos.
+        // Vao grande fica e o validar-poses acusa pelo limite proporcional.
+        public static int RestaurarFurosInternos(Bitmap img)
+        {
+            int w = img.W, h = img.H;
+            var fora = new bool[w * h];
+            var fila = new Queue<int>();
+            for (int x = 0; x < w; x++) { TentaForaAlfa(img, fora, fila, x); TentaForaAlfa(img, fora, fila, (h - 1) * w + x); }
+            for (int y = 0; y < h; y++) { TentaForaAlfa(img, fora, fila, y * w); TentaForaAlfa(img, fora, fila, y * w + w - 1); }
+            while (fila.Count > 0)
+            {
+                int i = fila.Dequeue(); int x = i % w, y = i / w;
+                foreach (int j in Vizinhos(i, x, y, w, h)) TentaForaAlfa(img, fora, fila, j);
+            }
+            int opacos = 0;
+            for (int i = 0; i < w * h; i++) if (img.Px[i * 4 + 3] >= 128) opacos++;
+            int limite = Math.Max(600, opacos * 6 / 1000);
+            var visto = new bool[w * h];
+            int restaurados = 0;
+            for (int inicio = 0; inicio < w * h; inicio++)
+            {
+                if (fora[inicio] || visto[inicio] || img.Px[inicio * 4 + 3] >= 128) continue;
+                var comp = new List<int>();
+                visto[inicio] = true; fila.Enqueue(inicio);
+                while (fila.Count > 0)
+                {
+                    int i = fila.Dequeue(); comp.Add(i);
+                    int x = i % w, y = i / w;
+                    foreach (int j in Vizinhos(i, x, y, w, h))
+                        if (!fora[j] && !visto[j] && img.Px[j * 4 + 3] < 128) { visto[j] = true; fila.Enqueue(j); }
+                }
+                if (comp.Count > limite) continue; // vao legitimo ou dano grande: nao inventa pintura
+                var dentro = new HashSet<int>(comp);
+                var pendentes = new List<int>(comp);
+                while (pendentes.Count > 0)
+                {
+                    var proximos = new List<int>();
+                    bool progrediu = false;
+                    foreach (int i in pendentes)
+                    {
+                        int x = i % w, y = i / w;
+                        long sr = 0, sg = 0, sb = 0, sa = 0; int n = 0;
+                        foreach (int j in Vizinhos(i, x, y, w, h))
+                            if (!dentro.Contains(j) && img.Px[j * 4 + 3] >= 128)
+                            {
+                                sr += img.Px[j * 4]; sg += img.Px[j * 4 + 1]; sb += img.Px[j * 4 + 2]; sa += img.Px[j * 4 + 3]; n++;
+                            }
+                        if (n == 0) { proximos.Add(i); continue; }
+                        img.Px[i * 4] = (byte)(sr / n); img.Px[i * 4 + 1] = (byte)(sg / n);
+                        img.Px[i * 4 + 2] = (byte)(sb / n); img.Px[i * 4 + 3] = (byte)Math.Max(128, sa / n);
+                        dentro.Remove(i); restaurados++; progrediu = true;
+                    }
+                    if (!progrediu) break;
+                    pendentes = proximos;
+                }
+            }
+            return restaurados;
+        }
+        static void TentaForaAlfa(Bitmap img, bool[] fora, Queue<int> fila, int i)
+        {
+            if (!fora[i] && img.Px[i * 4 + 3] < 128) { fora[i] = true; fila.Enqueue(i); }
         }
 
         static byte[] ManterComponentesRelevantes(byte[] alfa, int w, int h)
@@ -553,15 +665,22 @@ namespace Motor2D
         // ---------- CLI ----------
         // extrair-folha <folha.png> --personagem nome --poses a,b,c --saida <pasta>
         //   [--pad 6] [--olhar esquerda|direita|frente] [--postura em-pe|...]
-        //   [--mascara mascara.png]
+        //   [--mascara mascara.png] [--permitir-borda] [--sem-sombra]
+        // Ingestao completa (Bloco 4): checa as 4 bordas da folha bruta antes
+        // do recorte (recusa figura cortada; --permitir-borda assume o corte),
+        // alfa<10 zerado, padding declarado, hash no sidecar e folha de
+        // contato magenta automatica de todo asset novo. Mascara externa e o
+        // caminho BiRefNet (tools/birefnet). --sem-sombra zera o veu de alfa
+        // <=80 (sombra assada) na origem, com contagem reportada.
         // Escreve <saida>/folhas/<folha>, <saida>/poses/<pose>.png e funde as
         // entradas em <saida>/<personagem>.poses.json (schema 1).
         public static int Executar(string[] args)
         {
-            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png]"); return 1; }
+            if (args.Length < 2) { Console.WriteLine("uso: Motor2D extrair-folha <folha.png> --personagem nome --poses a,b --saida pasta [--pad 6] [--olhar X] [--postura Y] [--mascara arq.png] [--permitir-borda] [--sem-sombra]"); return 1; }
             string folhaPath = args[1], personagem = null, saida = null, olhar = null, postura = null, mascaraPath = null;
             var codigos = new List<string>();
             int pad = PadPadrao;
+            bool permitirBorda = false, semSombra = false;
             for (int i = 2; i < args.Length; i++)
             {
                 if (args[i] == "--personagem") personagem = args[++i];
@@ -571,6 +690,8 @@ namespace Motor2D
                 else if (args[i] == "--olhar") olhar = args[++i];
                 else if (args[i] == "--postura") postura = args[++i];
                 else if (args[i] == "--mascara") mascaraPath = args[++i];
+                else if (args[i] == "--permitir-borda") permitirBorda = true;
+                else if (args[i] == "--sem-sombra") semSombra = true;
                 else { Console.WriteLine("ERRO: opcao desconhecida " + args[i]); return 1; }
             }
             if (personagem == null || saida == null || codigos.Count == 0)
@@ -581,7 +702,12 @@ namespace Motor2D
             { Console.WriteLine("ERRO: --postura invalida"); return 1; }
             var folha = Png.Load(folhaPath);
             Bitmap mascara = mascaraPath != null ? Png.Load(mascaraPath) : null;
-            var resultados = Extrair(folha, personagem, codigos, pad, mascara);
+            int[] bordas = BordasTocadas(folha, mascara);
+            var tocadas = new List<string>();
+            for (int i = 0; i < 4; i++) if (bordas[i] > 0) tocadas.Add(NomesBorda[i] + " (" + bordas[i] + "px)");
+            if (tocadas.Count > 0 && permitirBorda)
+                Console.WriteLine("AVISO borda da folha: figura encostando em " + string.Join(", ", tocadas) + " - seguindo por --permitir-borda (corte assumido)");
+            var resultados = Extrair(folha, personagem, codigos, pad, mascara, permitirBorda, semSombra);
             string dirFolhas = Path.Combine(saida, "folhas");
             string dirPoses = Path.Combine(saida, "poses");
             Directory.CreateDirectory(dirFolhas);
@@ -613,11 +739,54 @@ namespace Motor2D
                     if (poses[i]["nome"] != null && poses[i]["nome"].GetValue<string>() == r.Nome) { poses[i] = entrada; trocou = true; break; }
                 if (!trocou) poses.Add(entrada);
                 Console.WriteLine(r.Nome + ": " + r.Img.W + "x" + r.Img.H + " ret=" + r.RetW + "x" + r.RetH +
-                    " pad=" + r.Pad + " pivo=" + r.PivoX + "," + r.PivoY + " hash=" + r.HashPng.Substring(0, 12));
+                    " pad=" + r.Pad + " pivo=" + r.PivoX + "," + r.PivoY + " hash=" + r.HashPng.Substring(0, 12) +
+                    (semSombra ? " veuRemovido=" + r.VeuRemovido : "") +
+                    (r.FurosRestaurados > 0 ? " furosRestaurados=" + r.FurosRestaurados : ""));
             }
             File.WriteAllText(sidecarPath, raiz.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            Console.WriteLine("EXTRACAO_OK poses=" + resultados.Count + " pad=" + pad + " sidecar=" + sidecarPath);
+            string contatoPath = Path.Combine(saida, "folha-contato-" + personagem + ".png");
+            File.WriteAllBytes(contatoPath, Png.Encode(FolhaContatoMagenta(resultados)));
+            Console.WriteLine("EXTRACAO_OK poses=" + resultados.Count + " pad=" + pad + " sidecar=" + sidecarPath + " contato=" + contatoPath);
             return 0;
+        }
+
+        // Folha de contato magenta automatica da ingestao: cada pose nova
+        // composta sobre magenta (halo, placa e furo aparecem na hora).
+        public static Bitmap FolhaContatoMagenta(List<ResultadoExtracao> resultados)
+        {
+            int tileW = 320, tileH = 0;
+            var tiles = new List<Bitmap>();
+            foreach (var r in resultados)
+            {
+                int th = Math.Max(1, r.Img.H * tileW / Math.Max(1, r.Img.W));
+                var t = new Bitmap(tileW, th);
+                for (int v = 0; v < th; v++)
+                    for (int u = 0; u < tileW; u++)
+                    {
+                        int sx = u * r.Img.W / tileW, sy = v * r.Img.H / th;
+                        int si = r.Img.Idx(sx, sy);
+                        byte a = r.Img.Px[si + 3];
+                        int inv = 255 - a;
+                        t.Set(u, v,
+                            (byte)((r.Img.Px[si] * a + 255 * inv) / 255),
+                            (byte)(r.Img.Px[si + 1] * a / 255),
+                            (byte)((r.Img.Px[si + 2] * a + 255 * inv) / 255), 255);
+                    }
+                tiles.Add(t);
+                tileH = Math.Max(tileH, th);
+            }
+            int cols = Math.Min(4, Math.Max(1, tiles.Count));
+            int linhas = (tiles.Count + cols - 1) / cols;
+            var folha = new Bitmap(cols * tileW, Math.Max(1, linhas) * Math.Max(1, tileH));
+            folha.Fill(255, 0, 255, 255);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                int ox = (i % cols) * tileW, oy = (i / cols) * tileH;
+                var t = tiles[i];
+                for (int v = 0; v < t.H; v++)
+                    Array.Copy(t.Px, v * t.W * 4, folha.Px, ((oy + v) * folha.W + ox) * 4, t.W * 4);
+            }
+            return folha;
         }
     }
 }

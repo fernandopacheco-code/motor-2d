@@ -45,6 +45,13 @@ using System.Threading.Tasks;
 // de cabeca (canFlip:false espelhado e erro duro); ordem de desenho por pe
 // opcional por cena; caminhada com peApoio no sidecar anda em velocidade
 // constante e compensa a troca de pose pro pe de apoio nao saltar.
+// Etapa 4 Bloco 4 (Assets e QA, 2026-12-30): extrator checa as 4 bordas da
+// folha bruta antes do recorte (recusa figura cortada), ingestao completa
+// com folha de contato magenta automatica e --sem-sombra na origem; limpeza
+// procura ilha na figura toda (fundo entre braco e tronco), nao apaga cego
+// fora da base (marca pra revisao), tira franja de 1px e restaura furo
+// interno da folha; prancha de QA em 1080p amostrando marcos e cortes com
+// pivo/chao desenhados e checagens automaticas (defeito = saida 3).
 // Tudo opt-in: roteiro e sidecar sem os campos novos renderizam como antes.
 
 namespace Motor2D
@@ -52,7 +59,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.6.0"; // Bloco 3 (Chao e Direcao): walkablePoly/profundidade/poseBase, sombra procedural + canal altura, gaze/eyeline/borda/cabeca, canFlip erro duro, ordem por pe, peApoio na caminhada
+        public const string Versao = "2.7.0"; // Bloco 4 (Assets e QA): bordas da folha bruta no extrator, ingestao completa + contato magenta, limpeza figura toda/revisao/franja/furos, prancha QA 1080p
     }
 
     // ============================== BITMAP ==============================
@@ -317,6 +324,7 @@ namespace Motor2D
         public bool Sombra = true; // legado: false = sombra desligada
         public string SombraModo = "assada"; // assada (padrao) | nao (groundShadow:false) | procedural (elipse do motor presa ao chao)
         public bool OrdemPe; // "ordem: pe" desenha trilhas ordenadas pelo pe (footY), estavel
+        public string ChaoTipo; // "chao: terrestre|aereo" - aereo isenta do walkablePoly no --estrito
         public CenarioInfo Chao; // sidecar da camada base, se existir
         public int Duracao;
         public string TransicaoTipo = "corte"; public int TransicaoQuadros;
@@ -365,6 +373,7 @@ namespace Motor2D
         public int RefY = -1;            // y do pe na referencia de profundidade
         public int RefEscalaCenti = 10000; // escala esperada no pe de referencia
         public int RefAltura;            // altura renderizada de referencia (informativo)
+        public string Tipo;              // "tipo": "aereo" no sidecar tambem isenta do walkablePoly
     }
     sealed class Episodio
     {
@@ -379,6 +388,7 @@ namespace Motor2D
         public Dictionary<string, Bitmap> Bitmaps = new Dictionary<string, Bitmap>(); // caminho absoluto -> bitmap
         public List<string> Erros = new List<string>();
         public List<string> Avisos = new List<string>();
+        public List<string> ErrosEstritos = new List<string>(); // aviso fora do estrito, erro no --estrito (sem aceitos.txt)
     }
 
     static class Texto
@@ -661,6 +671,12 @@ namespace Motor2D
                 if (v == "pe") cena.OrdemPe = true;
                 else if (v == "roteiro") cena.OrdemPe = false;
                 else throw new Exception("ordem invalida (roteiro ou pe)");
+            }
+            else if (c.StartsWith("chao:"))
+            {
+                string v = c.Substring(5).Trim();
+                if (v == "terrestre" || v == "aereo") cena.ChaoTipo = v;
+                else throw new Exception("chao invalido (terrestre ou aereo)");
             }
             else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave") throw new Exception("amostragem invalida (vizinho ou suave)"); }
             else if (c.StartsWith("duracao:"))
@@ -1154,6 +1170,8 @@ namespace Motor2D
                                     else ep.Erros.Add("referencia.escala invalida: " + relCen);
                                 }
                             }
+                            if (root.TryGetProperty("tipo", out campo) && campo.ValueKind == JsonValueKind.String)
+                                chao.Tipo = campo.GetString();
                             if (chao.HorizonteY >= 0 && chao.RefY >= 0 && chao.RefY <= chao.HorizonteY)
                                 ep.Erros.Add("referencia.y tem de ficar abaixo do horizonte: " + relCen);
                             cena.Chao = chao;
@@ -1162,6 +1180,20 @@ namespace Motor2D
                     catch (Exception ex) { ep.Erros.Add("cenario ilegivel (" + relCen + "): " + ex.Message); }
                     break;
                 }
+            {
+                // emenda Bloco 4: cenario terrestre sem walkablePoly nao passa
+                // batido por ausencia de poligono - aviso sempre, ERRO no
+                // --estrito; aereo/ceu isento so com declaracao explicita
+                // ("- chao: aereo" na cena ou "tipo": "aereo" no sidecar).
+                bool temPoly = cena.Chao != null && cena.Chao.WalkablePoly.Count >= 3;
+                bool aereo = cena.ChaoTipo == "aereo" || (cena.Chao != null && cena.Chao.Tipo == "aereo");
+                if (!temPoly && !aereo)
+                {
+                    string msg = "cena " + cena.Numero + ": cenario terrestre sem walkablePoly declarado (declare o poligono no .cenario.json da camada base, ou chao: aereo na cena se for ceu/aereo)";
+                    ep.Avisos.Add("AVISO " + msg);
+                    ep.ErrosEstritos.Add(msg);
+                }
+            }
             foreach (var tr in cena.Trilhas)
                 if (tr.OlhaPara != null)
                 {
@@ -2712,7 +2744,7 @@ namespace Motor2D
             minY = yCorpo - (int)((long)info.PivoY * a.EscY / 10000);
             maxY = yCorpo + (int)((long)(info.Img.H - info.PivoY) * a.EscY / 10000);
         }
-        static bool DentroDoPoligono(List<int[]> poli, int x, int y)
+        public static bool DentroDoPoligono(List<int[]> poli, int x, int y)
         {
             bool dentro = false;
             for (int i = 0, j = poli.Count - 1; i < poli.Count; j = i++)
@@ -3378,28 +3410,38 @@ namespace Motor2D
         }
     }
 
-    // ============================== LIMPEZA DE ILHAS FECHADAS (Etapa 2) ==============================
-    // Remove fundo preso em ilha fechada (triangulo entre pernas, placa sob os
-    // pes) sem comer tunica/la/tenis. Heuristica de sinais combinados, calibrada
-    // medindo as poses reais do episodio (cor sozinha nao separa: tunica creme
+    // ============================== LIMPEZA DE ILHAS (Etapa 2 + Bloco 4) ==============================
+    // Remove fundo preso sem comer tunica/la/tenis/manga. Sinais combinados,
+    // calibrados medindo as poses reais (cor sozinha nao separa: tunica creme
     // tem a cor do fundo da folha):
     // - candidato: opaco com cor a menos de 26 da cor de fundo da folha
-    // - componente na zona de baixo (centroide abaixo de 80% da altura), curto
-    //   (<22% da altura) e estreito (<45% da largura): ilha/placa, nao o corpo
-    // - fronteira contornada por aresta escura (>=3% dos vizinhos) OU tocando
-    //   transparente em >=40% da fronteira (asa da placa). Mancha creme de
-    //   tunica/tenis tem fronteira ~0% escura e fica.
-    // - trava de seguranca: pose com remocao >8% do opaco e recusada inteira.
-    // Escreve copias na pasta de saida (nunca sobrescreve o projeto) + relatorio
-    // de pixels removidos + folha de contato antes/depois/removidos sobre magenta.
+    // - ilha fechada em QUALQUER altura (Bloco 4/A3: fundo entre braco e
+    //   tronco nao fica mais): componente cercado por opaco (fronteira
+    //   transparente <20%) e contornado por aresta escura (>=3% da fronteira)
+    // - placa da base (regra original): centroide abaixo de 80% da altura,
+    //   curto (<22% da altura), estreito (<45% da largura), fronteira com
+    //   aresta escura >=3% OU transparente >=40% (asa da placa)
+    // - fora da base e sem contorno decisivo: NAO apaga cego, marca pra
+    //   revisao (mancha creme cercada por tecido claro cai aqui e fica)
+    // - franja/halo de 1px: alfa <128 encostando em transparente vira 0
+    // - furo interno novo (transparente cercado pequeno): restaura da folha
+    //   de origem quando o sidecar aponta pra ela; sem fonte, conta e reporta
+    // - trava de seguranca: pose com remocao >8% do opaco e recusada inteira
+    // Escreve copias na pasta de saida (nunca sobrescreve o projeto) +
+    // relatorio + folha de contato de TODA pose alterada sobre magenta.
     static class Limpeza
     {
         public sealed class Resultado
         {
             public string Pose;
             public int Removidos, Componentes, Opacos;
+            public int FranjaRemovidos;   // px de halo alfa<128 na borda
+            public int FurosRestaurados;  // px de furo interno restaurados da folha
+            public int FurosSemFonte;     // px de furo interno sem folha pra restaurar
+            public int RevisaoComponentes, RevisaoPx; // candidatos nao apagados: olhar humano
             public bool Recusada;
             public Bitmap Limpa, MascaraRemovidos;
+            public bool Alterada { get { return Removidos > 0 || FranjaRemovidos > 0 || FurosRestaurados > 0 || RevisaoComponentes > 0; } }
         }
         public static Resultado LimparPose(Episodio ep, PoseInfo info)
         {
@@ -3417,7 +3459,7 @@ namespace Motor2D
                     if (Recorte.DistCor(img, x, y, fr, fg, fb) < 26) cand[y * W + x] = true;
                 }
             var removidos = new bool[W * H];
-            int total = 0, ncomp = 0;
+            int total = 0, ncomp = 0, revisaoComp = 0, revisaoPx = 0;
             foreach (var pts in Recorte.Componentes(cand, W, H))
             {
                 if (pts.Count < 200) continue;
@@ -3431,9 +3473,7 @@ namespace Motor2D
                     if (y < minY) minY = y; if (y > maxY) maxY = y;
                 }
                 double cy = (double)somaY / pts.Count;
-                if (cy <= 0.80 * H) continue;
-                if (maxY - minY >= 0.22 * H) continue;
-                if (maxX - minX >= 0.45 * W) continue;
+                bool zonaBase = cy > 0.80 * H && (maxY - minY) < 0.22 * H && (maxX - minX) < 0.45 * W;
                 var dentro = new HashSet<int>(pts);
                 int bordaEscura = 0, bordaTransp = 0, bordaTotal = 0;
                 foreach (int p in pts)
@@ -3457,13 +3497,24 @@ namespace Motor2D
                     }
                 }
                 if (bordaTotal == 0) continue;
-                bool contornada = bordaEscura * 100 >= 3 * bordaTotal || bordaTransp * 100 >= 40 * bordaTotal;
-                if (!contornada) continue;
-                foreach (int p in pts) removidos[p] = true;
-                total += pts.Count;
-                ncomp++;
+                bool contornoEscuro = bordaEscura * 100 >= 3 * bordaTotal;
+                bool cercado = bordaTransp * 100 < 20 * bordaTotal;
+                bool ilhaFechada = cercado && contornoEscuro && pts.Count * 100 <= 15 * Math.Max(1, opacos);
+                bool placaBase = zonaBase && (contornoEscuro || bordaTransp * 100 >= 40 * bordaTotal);
+                if (ilhaFechada || placaBase)
+                {
+                    foreach (int p in pts) removidos[p] = true;
+                    total += pts.Count;
+                    ncomp++;
+                }
+                else if (cercado || zonaBase)
+                {
+                    // candidato plausivel sem sinal decisivo: nao apaga cego
+                    revisaoComp++;
+                    revisaoPx += pts.Count;
+                }
             }
-            var res = new Resultado { Pose = info.Nome, Opacos = opacos, Componentes = ncomp };
+            var res = new Resultado { Pose = info.Nome, Opacos = opacos, Componentes = ncomp, RevisaoComponentes = revisaoComp, RevisaoPx = revisaoPx };
             if (opacos > 0 && total * 100 > 8 * opacos)
             {
                 res.Recusada = true;
@@ -3481,20 +3532,116 @@ namespace Motor2D
                     limpa.Px[p * 4 + 3] = 0;
                     mascara.Px[p * 4] = 255; mascara.Px[p * 4 + 3] = 255;
                 }
+            // franja/halo de 1px: semitransparente encostando em transparente
+            int franja = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int p = y * W + x;
+                    int a = limpa.Px[p * 4 + 3];
+                    if (a == 0 || a >= 128) continue;
+                    bool encostaTransp =
+                        (x == 0 || limpa.Px[(p - 1) * 4 + 3] == 0) ||
+                        (x == W - 1 || limpa.Px[(p + 1) * 4 + 3] == 0) ||
+                        (y == 0 || limpa.Px[(p - W) * 4 + 3] == 0) ||
+                        (y == H - 1 || limpa.Px[(p + W) * 4 + 3] == 0);
+                    if (encostaTransp) { limpa.Px[p * 4 + 3] = 0; franja++; }
+                }
+            res.FranjaRemovidos = franja;
+            RestaurarFuros(ep, info, limpa, fr, fg, fb, res);
             res.Limpa = limpa;
             res.MascaraRemovidos = mascara;
             return res;
         }
-        static Bitmap RecorteMagenta(Bitmap src, Bitmap mascaraVermelha, int larguraAlvo)
+        // Furo interno novo (transparente cercado, pequeno em relacao a
+        // figura): restaura RGB da folha de origem via retangulo+pad do
+        // sidecar. Sem folha ou com cor de fundo na folha, nao inventa:
+        // conta em FurosSemFonte pra revisao. Vao grande nao e furo.
+        static void RestaurarFuros(Episodio ep, PoseInfo info, Bitmap limpa, int fr, int fg, int fb, Resultado res)
         {
-            int y0 = (int)(src.H * 0.55);
-            int cw = src.W, ch = src.H - y0;
-            int tw = larguraAlvo, th = Math.Max(1, ch * tw / cw);
+            int W = limpa.W, H = limpa.H;
+            var fora = new bool[W * H];
+            var pilha = new Stack<int>();
+            for (int x = 0; x < W; x++)
+            {
+                if (!Recorte.Opaco(limpa, x, 0) && !fora[x]) { fora[x] = true; pilha.Push(x); }
+                int baixo = (H - 1) * W + x;
+                if (!Recorte.Opaco(limpa, x, H - 1) && !fora[baixo]) { fora[baixo] = true; pilha.Push(baixo); }
+            }
+            for (int y = 0; y < H; y++)
+            {
+                if (!Recorte.Opaco(limpa, 0, y) && !fora[y * W]) { fora[y * W] = true; pilha.Push(y * W); }
+                int dir = y * W + W - 1;
+                if (!Recorte.Opaco(limpa, W - 1, y) && !fora[dir]) { fora[dir] = true; pilha.Push(dir); }
+            }
+            while (pilha.Count > 0)
+            {
+                int p = pilha.Pop(), x = p % W, y = p / W;
+                if (x > 0 && !fora[p - 1] && !Recorte.Opaco(limpa, x - 1, y)) { fora[p - 1] = true; pilha.Push(p - 1); }
+                if (x + 1 < W && !fora[p + 1] && !Recorte.Opaco(limpa, x + 1, y)) { fora[p + 1] = true; pilha.Push(p + 1); }
+                if (y > 0 && !fora[p - W] && !Recorte.Opaco(limpa, x, y - 1)) { fora[p - W] = true; pilha.Push(p - W); }
+                if (y + 1 < H && !fora[p + W] && !Recorte.Opaco(limpa, x, y + 1)) { fora[p + W] = true; pilha.Push(p + W); }
+            }
+            int limite = Math.Max(600, res.Opacos * 6 / 1000);
+            var visto = new bool[W * H];
+            Bitmap folha = null;
+            if (info.Folha != null)
+            {
+                string abs = Path.Combine(ep.Diretorio, info.Folha.Replace('/', Path.DirectorySeparatorChar));
+                if (!ep.Bitmaps.TryGetValue(abs, out folha) && File.Exists(abs))
+                {
+                    try { folha = Png.Load(abs); ep.Bitmaps[abs] = folha; } catch { folha = null; }
+                }
+            }
+            int pad = info.Pad > 0 ? info.Pad : 0;
+            for (int inicio = 0; inicio < W * H; inicio++)
+            {
+                if (fora[inicio] || visto[inicio] || Recorte.Opaco(limpa, inicio % W, inicio / W)) continue;
+                var comp = new List<int>();
+                visto[inicio] = true; pilha.Push(inicio);
+                while (pilha.Count > 0)
+                {
+                    int p = pilha.Pop(); comp.Add(p);
+                    int x = p % W, y = p / W;
+                    int[] viz = { p - 1, p + 1, p - W, p + W };
+                    int[] vx = { x - 1, x + 1, x, x };
+                    int[] vy = { y, y, y - 1, y + 1 };
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (vx[k] < 0 || vx[k] >= W || vy[k] < 0 || vy[k] >= H) continue;
+                        if (!fora[viz[k]] && !visto[viz[k]] && !Recorte.Opaco(limpa, vx[k], vy[k]))
+                        { visto[viz[k]] = true; pilha.Push(viz[k]); }
+                    }
+                }
+                if (comp.Count > limite) continue; // vao legitimo ou dano grande
+                foreach (int p in comp)
+                {
+                    int x = p % W, y = p / W;
+                    bool restaurado = false;
+                    if (folha != null)
+                    {
+                        int fx = info.RetX + x - pad, fy = info.RetY + y - pad;
+                        if (fx >= 0 && fy >= 0 && fx < folha.W && fy < folha.H &&
+                            Recorte.DistCor(folha, fx, fy, fr, fg, fb) >= 26)
+                        {
+                            int si = folha.Idx(fx, fy), di = limpa.Idx(x, y);
+                            limpa.Px[di] = folha.Px[si]; limpa.Px[di + 1] = folha.Px[si + 1];
+                            limpa.Px[di + 2] = folha.Px[si + 2]; limpa.Px[di + 3] = 255;
+                            restaurado = true;
+                        }
+                    }
+                    if (restaurado) res.FurosRestaurados++; else res.FurosSemFonte++;
+                }
+            }
+        }
+        static Bitmap TileMagenta(Bitmap src, Bitmap mascaraVermelha, int larguraAlvo)
+        {
+            int tw = larguraAlvo, th = Math.Max(1, src.H * tw / Math.Max(1, src.W));
             var dst = new Bitmap(tw, th);
             for (int v = 0; v < th; v++)
                 for (int u = 0; u < tw; u++)
                 {
-                    int sx = u * cw / tw, sy = y0 + v * ch / th;
+                    int sx = u * src.W / tw, sy = v * src.H / th;
                     int si = src.Idx(sx, sy);
                     if (mascaraVermelha != null && mascaraVermelha.Px[si + 3] >= 128)
                     { dst.Set(u, v, 255, 0, 0, 255); continue; }
@@ -3514,16 +3661,16 @@ namespace Motor2D
             if (ep.Erros.Count > 0) { Console.WriteLine("LIMPEZA_FALHOU (projeto nao carrega)"); return 2; }
             Directory.CreateDirectory(saida);
             var relatorio = new StringBuilder();
-            relatorio.AppendLine("# Limpeza de ilhas fechadas - relatorio");
+            relatorio.AppendLine("# Limpeza de ilhas - relatorio");
             relatorio.AppendLine();
-            relatorio.AppendLine("Regra: candidato opaco com cor a menos de 26 do fundo da folha; componente na zona de baixo (centroide >80% da altura), curto (<22% da altura) e estreito (<45% da largura); fronteira com aresta escura >=3% ou transparente >=40%. Pose com remocao >8% do opaco e recusada. Originais nao sao tocados; copias limpas nesta pasta, mesmos caminhos relativos do acervo.");
+            relatorio.AppendLine("Regra: candidato opaco com cor a menos de 26 do fundo da folha. Ilha fechada em qualquer altura (cercada por opaco, contorno escuro >=3%) e placa da base (centroide >80% da altura, curta, estreita, contorno escuro >=3% ou transparente >=40%) sao removidas. Candidato sem sinal decisivo NAO e apagado: vai pra revisao. Franja de 1px (alfa<128 encostando em transparente) zerada. Furo interno pequeno restaurado da folha de origem quando houver. Pose com remocao >8% do opaco e recusada. Originais nao sao tocados; copias limpas nesta pasta, mesmos caminhos relativos do acervo.");
             relatorio.AppendLine();
-            relatorio.AppendLine("| pose | removidos | % do opaco | componentes |");
-            relatorio.AppendLine("|---|---:|---:|---:|");
+            relatorio.AppendLine("| pose | removidos | % do opaco | componentes | franja | furos restaurados | furos sem fonte | revisao (comp/px) |");
+            relatorio.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
             var resultados = new Dictionary<string, Resultado>();
             var nomes = new List<string>(ep.Poses.Keys);
             nomes.Sort();
-            int totalRemovidos = 0, recusadas = 0;
+            int totalRemovidos = 0, recusadas = 0, alteradas = 0;
             foreach (string nome in nomes)
             {
                 var info = ep.Poses[nome];
@@ -3533,36 +3680,28 @@ namespace Motor2D
                 Directory.CreateDirectory(Path.GetDirectoryName(destino));
                 File.WriteAllBytes(destino, Png.Encode(res.Limpa));
                 double pct = res.Opacos > 0 ? 100.0 * res.Removidos / res.Opacos : 0;
-                relatorio.AppendLine("| " + nome + " | " + res.Removidos + (res.Recusada ? " (RECUSADA pela trava de 8%)" : "") + " | " + pct.ToString("0.0") + "% | " + res.Componentes + " |");
-                Console.WriteLine(nome + ": removidos=" + res.Removidos + " (" + pct.ToString("0.0") + "% do opaco, " + res.Componentes + " componentes)" + (res.Recusada ? " RECUSADA" : ""));
+                relatorio.AppendLine("| " + nome + " | " + res.Removidos + (res.Recusada ? " (RECUSADA pela trava de 8%)" : "") + " | " + pct.ToString("0.0") + "% | " + res.Componentes + " | " + res.FranjaRemovidos + " | " + res.FurosRestaurados + " | " + res.FurosSemFonte + " | " + res.RevisaoComponentes + "/" + res.RevisaoPx + " |");
+                Console.WriteLine(nome + ": removidos=" + res.Removidos + " (" + pct.ToString("0.0") + "% do opaco, " + res.Componentes + " componentes) franja=" + res.FranjaRemovidos + " furosRestaurados=" + res.FurosRestaurados + " furosSemFonte=" + res.FurosSemFonte + " revisao=" + res.RevisaoComponentes + "comp/" + res.RevisaoPx + "px" + (res.Recusada ? " RECUSADA" : ""));
                 totalRemovidos += res.Removidos;
                 if (res.Recusada) recusadas++;
+                if (res.Alterada) alteradas++;
             }
-            // folha de contato: tenis do Fernando, barra da tunica de Jesus, la da
-            // ovelha e asa/tunica do anjo, antes x depois x removidos em vermelho
-            string[] preferencias = { "fernando:f03", "fernando:f01", "jesus:j06", "jesus:j02", "ovelha:o01", "ovelha:o02", "anjo:a01", "anjo2:a03" };
+            // folha de contato de TODA pose alterada (antes | depois |
+            // removidos em vermelho, sobre magenta, pose inteira)
             var linhasFolha = new List<string>();
-            var vistosPersonagem = new HashSet<string>();
-            foreach (string pref in preferencias)
-            {
-                string person = pref.Substring(0, pref.IndexOf(':'));
-                if (vistosPersonagem.Contains(person)) continue;
-                if (!resultados.ContainsKey(pref)) continue;
-                vistosPersonagem.Add(person);
-                linhasFolha.Add(pref);
-            }
+            foreach (string nome in nomes) if (resultados[nome].Alterada) linhasFolha.Add(nome);
             if (linhasFolha.Count > 0)
             {
-                int tw = 420;
+                int tw = 280;
                 var tiles = new List<Bitmap[]>();
                 int rh = 0;
                 foreach (string nome in linhasFolha)
                 {
                     var info = ep.Poses[nome];
                     var res = resultados[nome];
-                    var antes = RecorteMagenta(info.Img, null, tw);
-                    var depois = RecorteMagenta(res.Limpa, null, tw);
-                    var removidosTile = RecorteMagenta(info.Img, res.MascaraRemovidos, tw);
+                    var antes = TileMagenta(info.Img, null, tw);
+                    var depois = TileMagenta(res.Limpa, null, tw);
+                    var removidosTile = TileMagenta(info.Img, res.MascaraRemovidos, tw);
                     tiles.Add(new[] { antes, depois, removidosTile });
                     rh = Math.Max(rh, antes.H);
                 }
@@ -3577,14 +3716,13 @@ namespace Motor2D
                     }
                 File.WriteAllBytes(Path.Combine(saida, "folha-contato-limpeza.png"), Png.Encode(folha));
                 relatorio.AppendLine();
-                relatorio.AppendLine("Folha de contato: `folha-contato-limpeza.png` (antes | depois | removidos em vermelho, sobre magenta, metade de baixo da pose). Linhas, de cima pra baixo: " + string.Join(", ", linhasFolha) + ".");
+                relatorio.AppendLine("Folha de contato: `folha-contato-limpeza.png` (antes | depois | removidos em vermelho, sobre magenta, pose inteira; " + linhasFolha.Count + " poses alteradas). Linhas, de cima pra baixo: " + string.Join(", ", linhasFolha) + ".");
             }
             File.WriteAllText(Path.Combine(saida, "relatorio-limpeza.md"), relatorio.ToString());
-            Console.WriteLine("LIMPEZA_OK poses=" + nomes.Count + " removidosTotal=" + totalRemovidos + " recusadas=" + recusadas + " saida=" + saida);
+            Console.WriteLine("LIMPEZA_OK poses=" + nomes.Count + " removidosTotal=" + totalRemovidos + " alteradas=" + alteradas + " recusadas=" + recusadas + " saida=" + saida);
             return 0;
         }
     }
-
     // ============================== PIVOS ANATOMICOS (Etapa 2) ==============================
     // Estima o ponto medio entre os pes pelas linhas inferiores do alfa e escreve
     // sidecars novos na pasta de saida, com relatorio de quanto cada pivo moveu.
@@ -3696,6 +3834,221 @@ namespace Motor2D
         }
     }
 
+    // ============================== PRANCHA DE QA (Bloco 4 / A11) ==============================
+    // A prancha antiga amostava 1/4 e 3/4 em 576x1024 e nao via o que quebra.
+    // Agora: 1080x1920, amostra cada marco (trilhas e camera), antes/depois de
+    // cada corte (ultimo quadro da cena e primeiro da seguinte), primeiro e
+    // ultimo quadro; desenha pivo (cruz magenta) e walkablePoly (verde) sobre
+    // o quadro; e roda checagens automaticas por amostra:
+    // - pivo fora do piso: pe fora do walkablePoly do cenario (defeito)
+    // - caixa fora do quadro: caixa opaca da pose inteira fora (defeito) ou
+    //   cortada pela borda (aviso; entrada/saida legitima existe)
+    // - area preta: >50% do quadro quase preto (defeito), >2% (aviso)
+    // - pico de diferenca: diferenca media entre o quadro anterior e a
+    //   amostra >30 (defeito; teleporte/troca de fundo dentro da cena)
+    // Defeito presente = saida 3 (trava de entrega). Relatorio em
+    // relatorio-prancha.md na pasta de saida.
+    static class PranchaQa
+    {
+        public sealed class Resultado
+        {
+            public int Quadros, Defeitos, Avisos, AmostrasCortadas;
+            public List<string> Linhas = new List<string>();
+        }
+        const int MaxAmostrasPorCena = 32;
+
+        public static Resultado Gerar(Episodio ep, string saida, int outW, int outH, bool debug = false)
+        {
+            Directory.CreateDirectory(saida);
+            var res = new Resultado();
+            var cache = new Dictionary<string, Bitmap>();
+            Func<int, int, Bitmap> render = (cenaIdx, f) =>
+            {
+                string chave = cenaIdx + ":" + f;
+                Bitmap b;
+                if (!cache.TryGetValue(chave, out b))
+                {
+                    b = Compositor.RenderCena(ep, cenaIdx, f, outW, outH);
+                    cache[chave] = b;
+                }
+                return b;
+            };
+            for (int i = 0; i < ep.Cenas.Count; i++)
+            {
+                var cena = ep.Cenas[i];
+                var amostras = new SortedSet<int>();
+                if (cena.Duracao > 0)
+                {
+                    amostras.Add(0);
+                    amostras.Add(cena.Duracao - 1);
+                    amostras.Add(cena.Duracao / 4);
+                    amostras.Add(cena.Duracao * 3 / 4);
+                    foreach (var ch in cena.CamChaves) amostras.Add(Math.Max(0, Math.Min(cena.Duracao - 1, ch.Quadro)));
+                    foreach (var tr in cena.Trilhas)
+                        foreach (var ch in tr.Chaves) amostras.Add(Math.Max(0, Math.Min(cena.Duracao - 1, ch.Quadro)));
+                }
+                var lista = new List<int>(amostras);
+                if (lista.Count > MaxAmostrasPorCena)
+                {
+                    // macro expandida gera marco demais: afina uniforme,
+                    // preservando primeiro/ultimo (cortes) e declara o corte
+                    var afinada = new List<int>();
+                    for (int k = 0; k < MaxAmostrasPorCena; k++)
+                    {
+                        int q = lista[k * (lista.Count - 1) / (MaxAmostrasPorCena - 1)];
+                        if (afinada.Count == 0 || afinada[afinada.Count - 1] != q) afinada.Add(q);
+                    }
+                    res.AmostrasCortadas += lista.Count - afinada.Count;
+                    lista = afinada;
+                }
+                foreach (int f in lista)
+                {
+                    var bmp = render(i, f);
+                    ChecarQuadro(ep, cena, f, bmp, outW, outH, res);
+                    if (f > 0)
+                    {
+                        double dif = DiferencaMedia(render(i, f - 1), bmp);
+                        if (dif > 30)
+                            Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: pico de diferenca entre quadros (media " + dif.ToString("0.0") + " > 30; teleporte ou troca de fundo dentro da cena?)");
+                    }
+                    var copia = new Bitmap(outW, outH);
+                    Array.Copy(bmp.Px, copia.Px, bmp.Px.Length);
+                    if (debug) DesenharOverlay(ep, cena, f, copia, outW, outH);
+                    string arq = Path.Combine(saida, "c" + cena.Numero.ToString("D2") + "-q" + f.ToString("D4") + ".png");
+                    File.WriteAllBytes(arq, Png.Encode(copia));
+                    res.Quadros++;
+                }
+            }
+            var rel = new StringBuilder();
+            rel.AppendLine("# Prancha de QA - relatorio");
+            rel.AppendLine();
+            rel.AppendLine("Amostras: marcos de trilha/camera, antes/depois de cada corte, primeiro/ultimo quadro, 1/4 e 3/4 de cada cena, em " + outW + "x" + outH + (debug ? " com debug: linha do walkablePoly (verde) e cruz dos pivos (magenta) desenhadas sobre os quadros." : " (sem --debug: quadros limpos; rode com --debug pra ver walkablePoly e pivos desenhados)."));
+            rel.AppendLine();
+            rel.AppendLine("- quadros amostrados: " + res.Quadros);
+            rel.AppendLine("- defeitos: " + res.Defeitos + " (pivo fora do piso, caixa inteira fora do quadro, area preta >50%, pico de diferenca >30)");
+            rel.AppendLine("- avisos: " + res.Avisos + " (caixa cortada pela borda, area preta >2%)");
+            if (res.AmostrasCortadas > 0)
+                rel.AppendLine("- amostras afinadas pelo teto de " + MaxAmostrasPorCena + "/cena: " + res.AmostrasCortadas + " marcos nao amostrados");
+            rel.AppendLine();
+            foreach (string l in res.Linhas) rel.AppendLine("- " + l);
+            if (res.Linhas.Count == 0) rel.AppendLine("- nenhum defeito nem aviso nas amostras");
+            File.WriteAllText(Path.Combine(saida, "relatorio-prancha.md"), rel.ToString());
+            return res;
+        }
+        static void Defeito(Resultado res, string texto) { res.Defeitos++; res.Linhas.Add("DEFEITO " + texto); Console.WriteLine("DEFEITO " + texto); }
+        static void Aviso(Resultado res, string texto) { res.Avisos++; res.Linhas.Add("AVISO " + texto); Console.WriteLine("AVISO " + texto); }
+
+        static void ChecarQuadro(Episodio ep, Cena cena, int f, Bitmap bmp, int outW, int outH, Resultado res)
+        {
+            long pretos = 0;
+            for (int i = 0; i < bmp.Px.Length; i += 4)
+                if (bmp.Px[i] < 16 && bmp.Px[i + 1] < 16 && bmp.Px[i + 2] < 16) pretos++;
+            double pctPreto = 100.0 * pretos / (bmp.W * (long)bmp.H);
+            if (pctPreto > 50)
+                Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: area preta " + pctPreto.ToString("0.0") + "% do quadro (>50%; tela preta?)");
+            else if (pctPreto > 2)
+                Aviso(res, "cena " + cena.Numero + " quadro " + f + "q: area preta " + pctPreto.ToString("0.0") + "% do quadro (>2%)");
+            bool twos = cena.Exposicao == "twos";
+            int camX = Avaliador.CamX(cena, f), camY = Avaliador.CamY(cena, f);
+            int zoom = Avaliador.ZoomEm(cena, f);
+            foreach (var tr in cena.Trilhas)
+            {
+                string poseNome = Avaliador.PoseEfetiva(ep, cena, tr, f);
+                PoseInfo info;
+                if (poseNome == null || !ep.Poses.TryGetValue(poseNome, out info) || info.Img == null) continue;
+                int x, y, escX, escY, rot, opacidade, altura; bool esp;
+                try { Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura); }
+                catch { continue; }
+                if (opacidade <= 0) continue;
+                int peX = x, peY = y + altura;
+                if (cena.Chao != null && cena.Chao.WalkablePoly.Count >= 3 &&
+                    !AvisosMovimento.DentroDoPoligono(cena.Chao.WalkablePoly, peX, peY))
+                    Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: pivo fora do piso - " + tr.Personagem + " com o pe em " + peX + " " + peY + ", fora do walkablePoly");
+                // caixa opaca na tela (rotacao ignorada: aproximacao declarada)
+                double escZX = escX * (double)zoom / 100000.0, escZY = escY * (double)zoom / 100000.0;
+                if (info.FatorPoseBasePermil != 1000) { escZX *= info.FatorPoseBasePermil / 1000.0; escZY *= info.FatorPoseBasePermil / 1000.0; }
+                double wx = (x - camX) * (double)zoom / 1000.0 * outW / ep.QuadroW;
+                double wy = (y - camY) * (double)zoom / 1000.0 * outH / ep.QuadroH;
+                double esq = (info.PivoX - info.CaixaMinX) * escZX / 100.0 * outW / ep.QuadroW;
+                double dir = (info.CaixaMaxX + 1 - info.PivoX) * escZX / 100.0 * outW / ep.QuadroW;
+                if (esp) { double t = esq; esq = dir; dir = t; }
+                double cima = (info.PivoY - info.CaixaMinY) * escZY / 100.0 * outH / ep.QuadroH;
+                double baixo = (info.CaixaMaxY + 1 - info.PivoY) * escZY / 100.0 * outH / ep.QuadroH;
+                double bx0 = wx - esq, bx1 = wx + dir, by0 = wy - cima, by1 = wy + baixo;
+                if (bx1 <= 0 || bx0 >= outW || by1 <= 0 || by0 >= outH)
+                    Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: caixa fora do quadro - " + tr.Personagem + " (" + poseNome + ") inteira fora da tela");
+                else if (bx0 < 0 || bx1 > outW || by0 < 0 || by1 > outH)
+                    Aviso(res, "cena " + cena.Numero + " quadro " + f + "q: caixa cortada pela borda - " + tr.Personagem + " (" + poseNome + ")");
+            }
+        }
+        static double DiferencaMedia(Bitmap a, Bitmap b)
+        {
+            if (a.W != b.W || a.H != b.H) return 255;
+            long soma = 0;
+            for (int i = 0; i < a.Px.Length; i += 4)
+                soma += Math.Abs(a.Px[i] - b.Px[i]) + Math.Abs(a.Px[i + 1] - b.Px[i + 1]) + Math.Abs(a.Px[i + 2] - b.Px[i + 2]);
+            return (double)soma / (a.W * (long)a.H * 3);
+        }
+        static void DesenharOverlay(Episodio ep, Cena cena, int f, Bitmap bmp, int outW, int outH)
+        {
+            int camX = Avaliador.CamX(cena, f), camY = Avaliador.CamY(cena, f);
+            int zoom = Avaliador.ZoomEm(cena, f);
+            Func<int, int, int[]> projeta = (mx, my) => new[]
+            {
+                (int)Math.Round((mx - camX) * (double)zoom / 1000.0 * outW / ep.QuadroW),
+                (int)Math.Round((my - camY) * (double)zoom / 1000.0 * outH / ep.QuadroH)
+            };
+            if (cena.Chao != null && cena.Chao.WalkablePoly.Count >= 3)
+            {
+                var poli = cena.Chao.WalkablePoly;
+                for (int i = 0; i < poli.Count; i++)
+                {
+                    int[] a = projeta(poli[i][0], poli[i][1]);
+                    int[] b = projeta(poli[(i + 1) % poli.Count][0], poli[(i + 1) % poli.Count][1]);
+                    Linha(bmp, a[0], a[1], b[0], b[1], 0, 255, 0, 3);
+                }
+            }
+            bool twos = cena.Exposicao == "twos";
+            foreach (var tr in cena.Trilhas)
+            {
+                int x, y, escX, escY, rot, opacidade, altura; bool esp;
+                try { Avaliador.TransformEm(tr, f, twos, out x, out y, out escX, out escY, out rot, out esp, out opacidade, out altura); }
+                catch { continue; }
+                if (opacidade <= 0) continue;
+                int[] p = projeta(x, y + altura);
+                Linha(bmp, p[0] - 24, p[1], p[0] + 24, p[1], 255, 0, 255, 3);
+                Linha(bmp, p[0], p[1] - 24, p[0], p[1] + 24, 255, 0, 255, 3);
+            }
+        }
+        static void Linha(Bitmap bmp, int x0, int y0, int x1, int y1, byte r, byte g, byte b, int espessura)
+        {
+            int passos = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
+            if (passos == 0) passos = 1;
+            int raio = espessura / 2;
+            for (int i = 0; i <= passos; i++)
+            {
+                int cx = x0 + (x1 - x0) * i / passos;
+                int cy = y0 + (y1 - y0) * i / passos;
+                for (int dy = -raio; dy <= raio; dy++)
+                    for (int dx = -raio; dx <= raio; dx++)
+                    {
+                        int x = cx + dx, y = cy + dy;
+                        if (x >= 0 && x < bmp.W && y >= 0 && y < bmp.H) bmp.Set(x, y, r, g, b, 255);
+                    }
+            }
+        }
+        public static int Executar(string caminhoMd, string saida, int outW, int outH, bool debug = false)
+        {
+            var ep = Carregador.Carregar(caminhoMd);
+            foreach (string e in ep.Erros) Console.WriteLine("ERRO: " + e);
+            if (ep.Erros.Count > 0) { Console.WriteLine("PRANCHA_FALHOU (projeto nao carrega)"); return 2; }
+            var res = Gerar(ep, saida, outW, outH, debug);
+            Console.WriteLine("PRANCHA_OK quadros=" + res.Quadros + " defeitos=" + res.Defeitos + " avisos=" + res.Avisos +
+                (res.AmostrasCortadas > 0 ? " amostrasCortadas=" + res.AmostrasCortadas : "") + " pasta=" + saida);
+            return res.Defeitos > 0 ? 3 : 0;
+        }
+    }
+
     // ============================== ESCRITOR CANONICO ==============================
     // Escreve o episodio.md no formato que o parser le. Usado pelo comando
     // expandir (macros ja viraram marcos primitivos) e pelo editor ao salvar
@@ -3743,6 +4096,7 @@ namespace Motor2D
                 if (cena.SombraModo == "nao") sb.AppendLine("- sombra: nao");
                 else if (cena.SombraModo == "procedural") sb.AppendLine("- sombra: procedural");
                 if (cena.OrdemPe) sb.AppendLine("- ordem: pe");
+                if (cena.ChaoTipo != null) sb.AppendLine("- chao: " + cena.ChaoTipo);
                 sb.AppendLine("- duracao: " + cena.Duracao + "q");
                 if (cena.TransicaoTipo == "corte") sb.AppendLine("- transicao: corte");
                 else sb.AppendLine("- transicao: " + cena.TransicaoTipo + " " + cena.TransicaoQuadros + "q");
