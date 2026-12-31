@@ -65,13 +65,21 @@ Recursos de câmera e movimento:
   imagem+raio, então camada estática desfoca uma vez e o render
   paralelo mantém o ganho
 - **sombra de recorte papercraft**: `- sombra: recorte` na cena (ou na
-  trilha, vencendo a cena) desenha a silhueta da pintura deslocada
-  (+10,+4 px), alfa baixo, presa ao chão — não gira com a inclinação
-  nem sobe com o bob. Convive com a elipse `procedural` e com a
-  assada no PNG; é a sombra que vende o papel sobre o cenário.
-  `- sombra: ambas` compõe as duas no mesmo ator, cada uma a 70%:
-  a elipse procedural ancora os pés no chão e o recorte leve dá o
-  relevo do papel atrás da silhueta, sem dobrar o escuro
+  trilha, vencendo a cena) desenha a silhueta da pintura deslocada,
+  presa ao chão — não gira com a inclinação nem sobe com o bob.
+  Offset curto proporcional à largura da figura (3–6 px), alfa máximo
+  54 e borda suavizada pelo alfa borrado (sem o contorno/halo cinza
+  duro da primeira versão: degrau de borda medido ≤12/255 por px,
+  critério 69). Com o corpo erguido pelo canal `altura`, o alfa cai e
+  some aos 60% da altura da figura — prop pequeno levantado (a moeda)
+  não projeta silhueta fantasma descolada no piso. Convive com a
+  elipse `procedural` e com a assada no PNG; é a sombra que vende o
+  papel sobre o cenário. `- sombra: ambas` compõe as duas no mesmo
+  ator, cada uma a 70%: a elipse procedural ancora os pés no chão e o
+  recorte leve dá o relevo do papel atrás da silhueta, sem dobrar o
+  escuro. Cena `chao: aereo` (anjos no céu, com `groundShadow: false`)
+  e trilha `noChao: false` não projetam nenhuma das duas sombras do
+  motor, mesmo declarando `ambas`
 - **luz da cena**: `- tint: 255 180 90 12` aplica multiply da cor
   ambiente nos atores (força em %, uso típico 5–15), `- vinheta: 18`
   escurece as bordas como lente, e a trilha de um prop pode declarar
@@ -94,6 +102,39 @@ Recursos de câmera e movimento:
   `pose+olhos-fechados` por um desenho, em intervalos de 2,5–5 s
   sorteados pela seed do personagem; sem a variante, não pisca e a
   conferência avisa
+- **sub-peças filhas do ator**: camadas anexadas a uma trilha, herdando
+  posição, escala, rotação, espelho, opacidade e desfoque do pai, com
+  marcos próprios nos mesmos canais da trilha. O `em` é deslocamento
+  em px do mestre relativo ao pivô do pai, no espaço do pai (gira e
+  escala com ele); `escala 100` é a escala do pai. Uso: chama da
+  candeia, ponta de tecido, olhar/sobrancelha em busto. Sem sombra
+  própria. Micro-oscilação determinística de rotação por seed, em
+  graus decimais (centigraus por dentro), segurando o desenho em twos:
+
+  ```
+  ### Trilha miriam
+  - subPeca olhar: 0q pose miriam:olhar em 0 -620 escala 100 rotacao 0
+  - subPeca olhar: 24q em 6 -618 rotacao 0.5
+  - subPeca chama: oscila 0.35 seed 7 ciclo 18q
+  - subPeca chama: 0q pose candeia:chama em 180 -430 escala 100 rotacao 0
+  ```
+
+  Pose no quadro 0 é obrigatória; canal ausente nasce com o padrão
+  (`em 0 0`, `escala 100`, `rotacao 0`, `opacidade 100`) e o escritor
+  canônico emite tudo — o editor preserva as sub-peças ao salvar.
+  `oscila` aceita 0–3 graus (micro-movimento, não atuação); mesma
+  seed, mesmo filme
+- **efeito puff/brilho**: macro de ciclo curto sobre o sprite de um
+  prop (puff de poeira de papel, brilho dourado), disparável num marco
+  da trilha do sprite: `- 24q efeito: puff duracao 12q seed 7` (ou
+  `efeito: brilho`). Duração de 8 a 14 quadros (par em twos); expande
+  pra marcos primitivos compondo sobre a base: escala crescente
+  (puff 70%→160% da base; brilho 60%→140% e assenta em 115%), drift
+  leve sorteado pela seed (puff sobe 18–36 px e espalha ±14; brilho
+  sobe 6–14 px) e fade de opacidade (sobe rápido, desce devagar). No
+  fim do ciclo restaura posição/escala/opacidade da base exatas — o
+  sprite nasce com `opacidade 0` no marco 0q, aparece só no disparo e
+  some de volta; mesma seed repete idêntico
 - **camada espelhada**: `- fundo: cenarios/encosta.png parallax 100 espelho sim`
   lê o bitmap invertido, sem gerar PNG novo
 - **aviso de espelho em personagem**: personagem espelhado não é erro,
@@ -154,6 +195,15 @@ conferência; o conferir e o render só veem marcos comuns):
   incoerente com a profundidade (esperada pela referência, tolerância
   de 35%). Sem sidecar, nenhuma trava de chão. Avisos, não erros:
   exceção intencional (Vigia fora do chão) vai pro `aceitos.txt`
+- **`noChao: false` por trilha**: prop/ator fora do chão (na mão, sobre
+  móvel, close/insert, busto) fica isento da trava do `walkablePoly`
+  no `conferir` (sem aviso de pé fora nem de escala × profundidade) e
+  na prancha de QA (sem defeito de pivô fora do piso), e não projeta
+  sombra de chão do motor (`procedural`/`recorte`/`ambas` suprimidas).
+  A sombra assada do PNG continua valendo — pra apagar o véu assado,
+  declare também `- sombra: nao`. `noChao: true` é o padrão (no chão).
+  Exemplo: `- noChao: false` na trilha da candeia presa à mão ou do
+  busto em close. Quem não declara renderiza e confere como antes
 - **`ordem: pe` por cena**: desenha as trilhas ordenadas pelo pé
   (footY) em vez da ordem do roteiro, estável nos empates
 - **poseBase no manifesto**: sidecar ganha `"poseBase": "miriam:m01"`
@@ -329,7 +379,7 @@ Regras duras do motor:
 - `editor/` — o editor visual (WPF): prévia quadro a quadro, arrastar o
   personagem para criar marcos, marcar o pivô clicando na pintura,
   conferir e renderizar
-- `prova/` — o relatório da prova de aceitação: 66 critérios medidos,
+- `prova/` — o relatório da prova de aceitação: 73 critérios medidos,
   todos verdes, incluindo o quadro decodificado do MP4 bit a bit igual
   ao PNG (por isso o take de prova sai em H.264 RGB sem perda), o zoom
   animado dobrando o personagem, a câmera andando no quadro ímpar com
