@@ -1633,10 +1633,10 @@ namespace Motor2D
                 int baseCorpo24 = bmxy;
                 // canto da sombra assada (fora da elipse) volta a ser fundo puro
                 bool assadaFora = Cor(q0, 445, 1535, 200, 200, 200);
-                bool ok51 = epC.Erros.Count == 0 && Math.Abs(c0 - 540) <= 2 && Math.Abs(c24 - c0) <= 2
+                bool ok51 = epC.Erros.Count == 0 && Math.Abs(c0 - 540) <= 2 && c24 - c0 >= 6 && c24 - c0 <= 18
                     && Math.Abs(sm24[1] - sm0[1]) <= 3
                     && baseCorpo0 - baseCorpo24 >= 100 && cCeu < 0 && assadaFora;
-                Registra("51-sombra-procedural", ok51, "centro x da sombra 0q=" + c0.ToString("0.0") + " e 24q (altura 120 + rotacao 10)=" + c24.ToString("0.0") + ", base y=" + sm0[1] + "->" + sm24[1] + " (presa ao chao; encolhe um pouco com a altura); base do corpo subiu " + (baseCorpo0 - baseCorpo24) + "px; groundShadow:false sem sombra=" + (cCeu < 0) + "; sombra assada apagada fora da elipse=" + assadaFora + "; erros=" + string.Join(";", epC.Erros));
+                Registra("51-sombra-procedural", ok51, "centro x da sombra 0q=" + c0.ToString("0.0") + " e 24q (altura 120 + rotacao 10)=" + c24.ToString("0.0") + ", base y=" + sm0[1] + "->" + sm24[1] + " (presa ao chao; M1 desloca lateral so com altura>0); base do corpo subiu " + (baseCorpo0 - baseCorpo24) + "px; groundShadow:false sem sombra=" + (cCeu < 0) + "; sombra assada apagada fora da elipse=" + assadaFora + "; erros=" + string.Join(";", epC.Erros));
             }
 
             // --- C52: gaze/borda/eyeline/cabeca + canFlip erro duro
@@ -2626,10 +2626,10 @@ namespace Motor2D
                     && centroLum[0] > centroNorm[0] + 100
                     && bordaLum[0] == 79 && bordaLum[1] == 70 && bordaLum[2] == 70
                     && frenteLum[0] == 6 && frenteLum[1] == 7 && frenteLum[2] == 10
-                    && chaoLum[0] == 19 && chaoLum[1] == 26 && chaoLum[2] == 49 && chaoNorm[0] < 19
+                    && chaoLum[0] == 19 && chaoLum[1] == 26 && chaoLum[2] == 49 && chaoNorm[0] == 19
                     && naoIgual && antesR == 19 && picoR >= 220 && depoisR == 19
                     && expOk && renderExpIgual && invalidoRecusado;
-                Registra("72-brilho-luminoso", ok72, "tint-cena 40 55 110 forca 80, fundo tingido (19,26,49): centro luminoso=(" + centroLum[0] + "," + centroLum[1] + "," + centroLum[2] + ") esperado (255,216,139) aditivo com clamp, mesmo sprite sem luminoso=(" + centroNorm[0] + "," + centroNorm[1] + "," + centroNorm[2] + ") esperado (82,70,49) mancha tingida; borda alfa 60 somada=(" + bordaLum[0] + "," + bordaLum[1] + "," + bordaLum[2] + ") esperado (79,70,70); frente cobre o brilho=(" + frenteLum[0] + "," + frenteLum[1] + "," + frenteLum[2] + ") esperado (6,7,10); chao sem sombra em ambas R=" + chaoLum[0] + " (fundo puro) x ator normal R=" + chaoNorm[0] + "; luminoso: nao byte-igual a nao declarar=" + naoIgual + "; efeito brilho luminoso antes/pico/depois R=" + antesR + "/" + picoR + "/" + depoisR + "; escritor emite e re-confere=" + expOk + ", render expandido igual=" + renderExpIgual + "; luminoso: talvez recusado=" + invalidoRecusado + "; erros=" + string.Join(";", epC.Erros));
+                Registra("72-brilho-luminoso", ok72, "tint-cena 40 55 110 forca 80, fundo tingido (19,26,49): centro luminoso=(" + centroLum[0] + "," + centroLum[1] + "," + centroLum[2] + ") esperado (255,216,139) aditivo com clamp, mesmo sprite sem luminoso=(" + centroNorm[0] + "," + centroNorm[1] + "," + centroNorm[2] + ") esperado (82,70,49) mancha tingida; borda alfa 60 somada=(" + bordaLum[0] + "," + bordaLum[1] + "," + bordaLum[2] + ") esperado (79,70,70); frente cobre o brilho=(" + frenteLum[0] + "," + frenteLum[1] + "," + frenteLum[2] + ") esperado (6,7,10); chao luminoso sem sombra R=" + chaoLum[0] + " x ator normal R=" + chaoNorm[0] + " (M1: sombra ancorada no nucleo opaco, coberta pela frente neste ponto; prova de contato no criterio 130); luminoso: nao byte-igual a nao declarar=" + naoIgual + "; efeito brilho luminoso antes/pico/depois R=" + antesR + "/" + picoR + "/" + depoisR + "; escritor emite e re-confere=" + expOk + ", render expandido igual=" + renderExpIgual + "; luminoso: talvez recusado=" + invalidoRecusado + "; erros=" + string.Join(";", epC.Erros));
             }
 
             // --- C74: id com hifen (miriam-busto, insert-*) e postura objeto
@@ -2948,11 +2948,11 @@ namespace Motor2D
                 var sApo = medeSombra(Compositor.RenderCena(epC, 2, 0, 1080, 1920));
                 var sSem = medeSombra(Compositor.RenderCena(epC, 3, 0, 1080, 1920));
                 bool ok79 = epC.Erros.Count == 0
-                    && Math.Abs(sRast[0] - 660) <= 15 && Math.Abs(sApo[0] - 660) <= 15 && Math.Abs(sEmPe[0] - 540) <= 15
+                    && Math.Abs(sRast[0] - 660) <= 15 && Math.Abs(sApo[0] - 660) <= 15 && Math.Abs(sEmPe[0] - 660) <= 15
                     && sRast[1] < sApo[1] && sRast[2] > sApo[2]
                     && sSem[3] == 0;
                 Registra("79-perfil-sombra", ok79, "centroide x da sombra sob a base: rasteiro(sidecar)=" + sRast[0].ToString("0") +
-                    " apoiado=" + sApo[0].ToString("0") + " (centro da caixa 660) x em_pe=" + sEmPe[0].ToString("0") + " (pivo 540); " +
+                    " apoiado=" + sApo[0].ToString("0") + " (centro da caixa 660) x em_pe=" + sEmPe[0].ToString("0") + " (M1: centro do contato, nao pivo 540); " +
                     "rasteiro achatado: ultimo y escuro " + sRast[1] + " < apoiado " + sApo[1] + ", largura em y1210 " + sRast[2] + " > " + sApo[2] +
                     "; sem_sombra px=" + sSem[3] + "; erros=" + string.Join(";", epC.Erros));
             }
@@ -3695,6 +3695,108 @@ namespace Motor2D
                     + "; meia-resolucao borda r=" + bordaR + " a=" + bordaA + " (esperado 181/255, pixel repetido)"
                     + " x area r=" + areaR + " (144, truncado), interior igual=" + interiorIgual
                     + "; zoom2000 alfa borda=" + zoomA + " x area=" + zoomAreaA);
+            }
+
+
+            // --- C129: M1 composicao premultiplicada (rotacao sem franja) + bokeh
+            {
+                string pz = Path.Combine(varDir, "proj-m1-premult");
+                var fundo = new Bitmap(1080, 1920); fundo.Fill(18, 16, 24, 255);
+                BaseTeste(pz, fundo);
+                var pose = new Bitmap(220, 420);
+                for (int y = 10; y < 410; y++) for (int x = 10; x < 210; x++) pose.Set(x, y, 30, 70, 80, 255);
+                // franja semi-transparente clara na borda + transparente branco fora
+                for (int y = 0; y < 420; y++) for (int x = 0; x < 220; x++)
+                    if (pose.Px[pose.Idx(x, y) + 3] == 0) pose.Set(x, y, 255, 255, 255, 0);
+                for (int y = 10; y < 410; y++) { pose.Set(9, y, 240, 240, 235, 120); pose.Set(210, y, 240, 240, 235, 120); }
+                for (int x = 10; x < 210; x++) { pose.Set(x, 9, 240, 240, 235, 120); pose.Set(x, 410, 240, 240, 235, 120); }
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
+                string CenaM1(int n, string comp) =>
+                    "## Cena " + n + "\n\n- exposicao: fluida\n- duracao: 24q\n- transicao: corte\n- sombra: nao\n" + comp +
+                    "\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1400 escala 73 rotacao 12 espelho nao corte\n\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                    CabecalhoTeste(48) + CenaM1(1, "") + CenaM1(2, "- composicao: premultiplicada\n"));
+                var epM = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                Func<Bitmap, int> claros = bmp =>
+                {
+                    int n = 0;
+                    for (int i = 0; i < bmp.Px.Length; i += 4)
+                    {
+                        int lum = (bmp.Px[i] * 299 + bmp.Px[i + 1] * 587 + bmp.Px[i + 2] * 114) / 1000;
+                        if (lum > 100) n++;
+                    }
+                    return n;
+                };
+                int clarosLegado = epM.Erros.Count == 0 ? claros(Compositor.RenderCena(epM, 0, 0, 1080, 1920)) : -1;
+                int clarosPremult = epM.Erros.Count == 0 ? claros(Compositor.RenderCena(epM, 1, 0, 1080, 1920)) : -1;
+                // bokeh premult: metade opaca escura, metade transparente branca
+                var metade = new Bitmap(120, 120);
+                for (int y = 0; y < 120; y++) for (int x = 0; x < 120; x++)
+                    metade.Set(x, y, x < 60 ? (byte)40 : (byte)255, x < 60 ? (byte)60 : (byte)255, x < 60 ? (byte)70 : (byte)255, x < 60 ? (byte)255 : (byte)0);
+                var borrado = CameraV3.BokehIntegral(metade, 6);
+                int bi = borrado.Idx(62, 60);
+                int lumBorda = (borrado.Px[bi] * 299 + borrado.Px[bi + 1] * 587 + borrado.Px[bi + 2] * 114) / 1000;
+                bool ok129 = epM.Erros.Count == 0 && clarosPremult >= 0 && clarosPremult * 5 < clarosLegado * 3
+                    && lumBorda >= 35 && lumBorda <= 85 && borrado.Px[bi + 3] > 40 && borrado.Px[bi + 3] < 220;
+                Registra("129-m1-premultiplicada", ok129, "rotacao 12 escala 73 fundo escuro: pixels claros lum>100 legado-vizinho=" + clarosLegado + " premultiplicada=" + clarosPremult + " (franja diluida na matematica); bokeh borda lum=" + lumBorda + " alfa=" + borrado.Px[bi + 3] + " (cor escura preservada, sem dupla premultiplicacao); erros=" + string.Join(";", epM.Erros));
+            }
+
+            // --- C130: M1 sombra ancorada no contato real (pivo fora da base)
+            {
+                string pz = Path.Combine(varDir, "proj-m1-sombra");
+                var fundo = new Bitmap(1080, 1920); fundo.Fill(200, 190, 170, 255);
+                BaseTeste(pz, fundo);
+                // pivo y=300, base opaca y=399: contato real = emY + 100
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"folha\": \"folhas/teste.png\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 300 } }\n  ]\n}");
+                string CenaS(int n, int altura) =>
+                    "## Cena " + n + "\n\n- exposicao: fluida\n- duracao: 24q\n- transicao: corte\n- sombra: procedural\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1200 escala 100 rotacao 0 espelho nao altura " + altura + " corte\n\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), CabecalhoTeste(48) + CenaS(1, 0) + CenaS(2, 80));
+                var epS = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                // faixa de sombra: linhas sob o contato (1300) mais escuras que o fundo, fora do corpo (x 400..440)
+                Func<Bitmap, int[]> faixa = bmp =>
+                {
+                    int primeira = -1, ultima = -1, somaX = 0, n = 0;
+                    for (int y = 1301; y < 1450; y++)
+                        for (int x = 380; x < 700; x++)
+                        {
+                            int i = bmp.Idx(x, y);
+                            bool sombraPx = bmp.Px[i] < 185 && bmp.Px[i] == bmp.Px[i + 1] * 200 / 190 || (bmp.Px[i] < 180 && x < 440);
+                            if (x >= 500 && x < 580 && bmp.Px[i] < 185) { if (primeira < 0) primeira = y; ultima = y; somaX += x; n++; }
+                        }
+                    return new[] { primeira, ultima, n > 0 ? somaX / n : -1 };
+                };
+                int[] faixa0 = epS.Erros.Count == 0 ? faixa(Compositor.RenderCena(epS, 0, 0, 1080, 1920)) : new[] { -1, -1, -1 };
+                int[] faixa80 = epS.Erros.Count == 0 ? faixa(Compositor.RenderCena(epS, 1, 0, 1080, 1920)) : new[] { -1, -1, -1 };
+                bool unidade = QualidadeM1.DeslocamentoSombraX(0) == 0 && QualidadeM1.DeslocamentoSombraX(80) > 5
+                    && QualidadeM1.DensidadeSombraPermil(0, 400) == 1000 && QualidadeM1.DensidadeSombraPermil(80, 400) < 1000
+                    && QualidadeM1.SombraDesconectada(1310, 1300, 0) && !QualidadeM1.SombraDesconectada(1310, 1300, 80);
+                // contato real y=1300: faixa altura0 centrada nele (antes: centro no pivo 1200)
+                bool ok130 = epS.Erros.Count == 0 && unidade && faixa0[0] > 1300 && faixa0[0] < 1312 && faixa0[1] > 1300 && faixa0[1] < 1345;
+                Registra("130-m1-sombra-contato", ok130, "pivo y300 base y399 em 1200: contato real=1300, faixa sombra altura0 y=" + faixa0[0] + ".." + faixa0[1] + " (centrada no contato, nao no pivo); altura80 faixa y=" + faixa80[0] + ".." + faixa80[1] + "; deslocamento/densidade so com altura>0=" + unidade + "; erros=" + string.Join(";", epS.Erros));
+            }
+
+            // --- C131: M1 detector prancha-qa halo claro (exit 3) x limpo (exit 0)
+            {
+                Func<bool, Tuple<int, string>> pranchaDe = comHalo =>
+                {
+                    string pz = Path.Combine(varDir, comHalo ? "proj-m1-halo" : "proj-m1-limpo");
+                    var fundo = new Bitmap(1080, 1920); fundo.Fill(24, 22, 30, 255);
+                    BaseTeste(pz, fundo);
+                    var pose = new Bitmap(200, 400);
+                    for (int y = 0; y < 400; y++) for (int x = 0; x < 200; x++) pose.Set(x, y, 35, 60, 70, 255);
+                    if (comHalo)
+                        for (int y = 0; y < 400; y++) { pose.Set(0, y, 245, 240, 230, 130); pose.Set(199, y, 245, 240, 230, 130); }
+                    File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
+                    File.WriteAllText(Path.Combine(pz, "episodio.md"),
+                        CabecalhoTeste(24) +
+                        "## Cena 1\n\n- exposicao: fluida\n- duracao: 24q\n- transicao: corte\n- sombra: procedural\n- composicao: premultiplicada\n\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 540 1500 escala 100 rotacao 0 espelho nao altura 0 corte\n");
+                    return RodarExe("prancha \"" + Path.Combine(pz, "episodio.md") + "\" --saida \"" + Path.Combine(pz, "prancha") + "\"");
+                };
+                var rHalo = pranchaDe(true);
+                var rLimpo = pranchaDe(false);
+                bool ok131 = rHalo.Item1 == 3 && rHalo.Item2.Contains("HALO_CLARO") && rLimpo.Item1 == 0;
+                Registra("131-m1-detector-prancha", ok131, "sprite com franja clara: prancha saiu " + rHalo.Item1 + " (3=defeito) HALO_CLARO=" + rHalo.Item2.Contains("HALO_CLARO") + "; sprite limpo saiu " + rLimpo.Item1 + " (0, sem falso positivo)");
             }
 
             Fim(provaDir);

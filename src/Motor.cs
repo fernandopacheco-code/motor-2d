@@ -110,7 +110,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.15.0"; // feedback 31/12: pose opaca, audio/legenda opt-in, linha nos erros
+        public const string Versao = "2.16.0"; // Sprint M1: composicao premultiplicada opt-in, sombra ancorada no contato, detector halo/sombra na prancha-qa
     }
 
     // ============================== BITMAP ==============================
@@ -157,6 +157,20 @@ namespace Motor2D
             Px[di + 1] = (byte)((sg * sa + Px[di + 1] * inv) / 255);
             Px[di + 2] = (byte)((sb * sa + Px[di + 2] * inv) / 255);
             Px[di + 3] = (byte)(sa + (Px[di + 3] * inv) / 255);
+        }
+        // composicao "over" premultiplicada (M1): sr/sg/sb ja vem como
+        // cor*alfa/255; destino = fonte + destino*(255-alfa)/255, sem
+        // des-premultiplicar no meio (franja de transparente nao vaza).
+        public void OverPremultiplicado(int dx, int dy, int pr, int pg, int pb, int pa)
+        {
+            if (pa <= 0) return;
+            int di = Idx(dx, dy);
+            if (pa >= 255) { Px[di] = (byte)Math.Min(255, pr); Px[di + 1] = (byte)Math.Min(255, pg); Px[di + 2] = (byte)Math.Min(255, pb); Px[di + 3] = 255; return; }
+            int inv = 255 - pa;
+            Px[di]     = (byte)Math.Min(255, pr + Px[di]     * inv / 255);
+            Px[di + 1] = (byte)Math.Min(255, pg + Px[di + 1] * inv / 255);
+            Px[di + 2] = (byte)Math.Min(255, pb + Px[di + 2] * inv / 255);
+            Px[di + 3] = (byte)Math.Min(255, pa + Px[di + 3] * inv / 255);
         }
         // composicao aditiva (luz): soma RGB*alfa com clamp 255, alfa do
         // destino intacto - mesma aritmetica do halo/particulas
@@ -464,6 +478,7 @@ namespace Motor2D
         // "- locacao: nome" + "- usa: a, b" (ou "usa: todos") instancia os
         // itens da locacao como trilhas na posicao de mundo declarada.
         public bool TravasEstritas;
+        public bool ComposicaoPremult; // "- composicao: premultiplicada" (M1, opt-in v3/v4): bilinear/rotacao/area premultiplicados de ponta a ponta; sem declarar, legado bit a bit
         public bool ContinuidadeEstrita; public string Luz; public string Beat;
         public string TransicaoLuzMotivo; public string EixoMotivo; public string RepeticaoPoseMotivo; // excecoes declarativas S3, motivo obrigatorio
         public string LocacaoNome;
@@ -525,6 +540,7 @@ namespace Motor2D
         public int PeApoioX = -1, PeApoioY = -1; // pe de apoio em px do PNG
         public int FatorPoseBasePermil = 1000; // multiplicador de escala herdado da poseBase
         public int CaixaMinX, CaixaMinY, CaixaMaxX, CaixaMaxY; // caixa opaca, calculada na carga
+        public int ApoioMinX, ApoioMaxX, ApoioMaxY; // caixa de apoio alfa>80 (M1: linha de contato real da sombra)
         public Dictionary<string, int[]> Ancoras = new Dictionary<string, int[]>(); // "mao" -> {x,y} px do PNG
         // travas 2.13.0: "sockets" no sidecar e sinonimo de "ancoras" (uniao;
         // mesmo nome com coordenada diferente = erro). "requerOperador": true
@@ -1079,6 +1095,13 @@ namespace Motor2D
                 if (mi >= 0) { cena.ChaoMotivo = v.Substring(mi + 8).Trim(); v = v.Substring(0, mi).Trim(); }
                 if (v == "terrestre" || v == "aereo") cena.ChaoTipo = v;
                 else throw new Exception("chao invalido (terrestre ou aereo)");
+            }
+            else if (c.StartsWith("composicao:"))
+            {
+                string v = c.Substring(11).Trim();
+                if (v == "premultiplicada") cena.ComposicaoPremult = true;
+                else if (v == "legado") cena.ComposicaoPremult = false;
+                else throw new Exception("composicao invalida (premultiplicada ou legado)");
             }
             else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave" && cena.Amostragem != "area" && cena.Amostragem != "area-borda") throw new Exception("amostragem invalida (vizinho, suave, area ou area-borda)"); }
             else if (c.StartsWith("tint-cena:"))
@@ -1824,6 +1847,13 @@ namespace Motor2D
                     int mnx, mny, mxx, mxy, opq;
                     Recorte.CaixaOpaca(info.Img, out mnx, out mny, out mxx, out mxy, out opq);
                     info.CaixaMinX = mnx; info.CaixaMinY = mny; info.CaixaMaxX = mxx; info.CaixaMaxY = mxy;
+                    int apMinX = info.Img.W, apMaxX = -1, apMaxY = -1;
+                    for (int yy = 0; yy < info.Img.H; yy++)
+                        for (int xx = 0; xx < info.Img.W; xx++)
+                            if (info.Img.Px[info.Img.Idx(xx, yy) + 3] > 80)
+                            { if (xx < apMinX) apMinX = xx; if (xx > apMaxX) apMaxX = xx; if (yy > apMaxY) apMaxY = yy; }
+                    info.ApoioMinX = mnx; info.ApoioMaxX = mxx; info.ApoioMaxY = mxy;
+                    if (apMaxX >= 0) { info.ApoioMinX = apMinX; info.ApoioMaxX = apMaxX; info.ApoioMaxY = apMaxY; }
                     // pose 100% opaca (nenhum pixel com alfa<250): sem recorte,
                     // entra como quadrado (fundo/magenta da folha junto). Aviso
                     // no conferir; no --estrito barra sem justificativa em
@@ -2785,6 +2815,64 @@ namespace Motor2D
             b = (byte)Math.Min(255, (pb + pa / 2) / pa);
         }
 
+        // M1: variantes premultiplicadas das amostras - devolvem cor*alfa/255
+        // e alfa, prontas pro OverPremultiplicado (sem ida e volta straight).
+        static void AmostraSuavePremult(Bitmap src, int i0, int j0, int fx, int fy,
+            out int pr, out int pg, out int pb, out int pa)
+        {
+            int wx0 = 256 - fx, wy0 = 256 - fy;
+            long sr = 0, sg = 0, sb = 0, sa = 0;
+            for (int dj = 0; dj <= 1; dj++)
+            {
+                int sy = j0 + dj;
+                if (sy < 0 || sy >= src.H) continue;
+                int wy = dj == 0 ? wy0 : fy;
+                if (wy == 0) continue;
+                for (int di = 0; di <= 1; di++)
+                {
+                    int sx = i0 + di;
+                    if (sx < 0 || sx >= src.W) continue;
+                    int w = (di == 0 ? wx0 : fx) * wy;
+                    if (w == 0) continue;
+                    int si = (sy * src.W + sx) * 4;
+                    int a = src.Px[si + 3];
+                    if (a == 0) continue;
+                    sa += (long)w * a;
+                    sr += (long)w * src.Px[si] * a;
+                    sg += (long)w * src.Px[si + 1] * a;
+                    sb += (long)w * src.Px[si + 2] * a;
+                }
+            }
+            pa = (int)Math.Min(255, (sa + 32768) >> 16);
+            // premult = media(cor*alfa)/255 ; media = soma/65536
+            pr = (int)Math.Min(255, (sr + 32768 * 255L) / (65536L * 255));
+            pg = (int)Math.Min(255, (sg + 32768 * 255L) / (65536L * 255));
+            pb = (int)Math.Min(255, (sb + 32768 * 255L) / (65536L * 255));
+        }
+        static void AmostraAreaPremult(Bitmap src, double cx, double cy, double meiaX, double meiaY,
+            out int pr, out int pg, out int pb, out int pa)
+        {
+            int x0 = Math.Max(0, (int)Math.Floor(cx - meiaX)), x1 = Math.Min(src.W - 1, (int)Math.Ceiling(cx + meiaX));
+            int y0 = Math.Max(0, (int)Math.Floor(cy - meiaY)), y1 = Math.Min(src.H - 1, (int)Math.Ceiling(cy + meiaY));
+            pr = pg = pb = pa = 0;
+            if (x1 < x0 || y1 < y0) return;
+            int passoX = Math.Max(1, (x1 - x0 + 1) / 32), passoY = Math.Max(1, (y1 - y0 + 1) / 32);
+            long sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
+            for (int y = y0; y <= y1; y += passoY)
+                for (int x = x0; x <= x1; x += passoX)
+                {
+                    int si = (y * src.W + x) * 4;
+                    int a = src.Px[si + 3];
+                    sa += a; sr += (long)src.Px[si] * a; sg += (long)src.Px[si + 1] * a; sb += (long)src.Px[si + 2] * a;
+                    n++;
+                }
+            if (n == 0) return;
+            pa = (int)Math.Min(255, (sa + n / 2) / n);
+            pr = (int)Math.Min(255, (sr + n * 255 / 2) / (n * 255));
+            pg = (int)Math.Min(255, (sg + n * 255 / 2) / (n * 255));
+            pb = (int)Math.Min(255, (sb + n * 255 / 2) / (n * 255));
+        }
+
         public static Bitmap RenderCena(Episodio ep, int cenaIdx, int f, int outW, int outH)
         {
             var cena = ep.Cenas[cenaIdx];
@@ -2907,7 +2995,7 @@ namespace Motor2D
                 else if (modoSombra == "procedural")
                     DesenhaSombraProcedural(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, altura, opacidade, outW, outH);
                 else if (modoSombra == "perfil")
-                    DesenhaSombraPerfil(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade, outW, outH,
+                    DesenhaSombraPerfil(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade, altura, outW, outH,
                         tr.PerfilSombra ?? info.PerfilSombra);
                 else
                     DesenhaSombraRecorte(ep, bmp, info, wx, wy + alturaTela, escZX, escZY, esp, opacidade, altura, outW, outH);
@@ -2919,9 +3007,10 @@ namespace Motor2D
                 // translucido com alfa <=80 tambem some). Luminoso: aditivo,
                 // sem tint da cena e sem corte de alfa baixo (a borda suave
                 // do brilho e a luz).
-                DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, amostragem, outW, outH, opacidade, modoSombra == "assada", tr.Luminoso ? null : cena, tr.Desfoque, tr.Luminoso);
+                int amostTrilha = (cena.ComposicaoPremult && amostragem == 0 && !tr.Luminoso) ? 1 : amostragem;
+                DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, amostTrilha, outW, outH, opacidade, modoSombra == "assada", tr.Luminoso ? null : cena, tr.Desfoque, tr.Luminoso);
                 if (tr.SubPecas.Count > 0)
-                    DesenhaSubPecas(ep, cena, bmp, tr, f, twos, wx, wy, escZX, escZY, rot, esp, opacidade, amostragem, outW, outH, tr.Luminoso);
+                    DesenhaSubPecas(ep, cena, bmp, tr, f, twos, wx, wy, escZX, escZY, rot, esp, opacidade, amostTrilha, outW, outH, tr.Luminoso);
             }
         }
         public static int OffsetCamada(int cam, int lado, int zoom, int parallax)
@@ -2951,7 +3040,7 @@ namespace Motor2D
         // ceu, com groundShadow: false) nao projetam procedural nem recorte,
         // mesmo se a cena/trilha declarar ambas. O modo assada continua
         // valendo (veu do PNG; apaga com sombra: nao).
-        static string ModoSombraEfetivo(Cena cena, Trilha tr, PoseInfo info = null)
+        public static string ModoSombraEfetivo(Cena cena, Trilha tr, PoseInfo info = null)
         {
             // perfilSombra (trilha vence sidecar): sem_sombra desliga tudo
             // (inclusive o veu assado); rasteiro/apoiado desenham a sombra de
@@ -3014,26 +3103,27 @@ namespace Motor2D
         // da silhueta de personagem em pe. Nenhuma das duas encolhe com o
         // canal altura: contato e contato (quem voa declara sem_sombra/em_pe).
         static void DesenhaSombraPerfil(Episodio ep, Bitmap dst, PoseInfo info, int wx, int wyChao,
-            double escZX, double escZY, bool esp, int opacidade, int outW, int outH, string perfil)
+            double escZX, double escZY, bool esp, int opacidade, int altura, int outW, int outH, string perfil)
         {
             int larguraFigura = Math.Max(1, info.CaixaMaxX - info.CaixaMinX + 1);
-            double centroCaixa = ((info.CaixaMinX + info.CaixaMaxX) / 2.0 - info.PivoX) * escZX / 100.0;
-            if (esp) centroCaixa = -centroCaixa;
-            double cx = wx + centroCaixa;
-            double raioX, raioY, cy; int alfaCentro;
+            int alturaFigura = Math.Max(1, info.CaixaMaxY - info.CaixaMinY + 1);
+            // M1: centro na caixa opaca real, cy na linha de contato real;
+            // deslocamento lateral e queda de densidade so com altura > 0.
+            double cx = QualidadeM1.CentroContatoX(info, wx, escZX, esp) + QualidadeM1.DeslocamentoSombraX(altura);
+            double contato = QualidadeM1.LinhaContato(info, wyChao, escZY);
+            int densidade = QualidadeM1.DensidadeSombraPermil(altura, alturaFigura * escZY / 100.0);
+            double raioX, raioY, cy = contato; int alfaCentro;
             if (perfil == "rasteiro")
             {
                 raioX = larguraFigura * escZX / 100.0 * 0.50;
                 raioY = Math.Max(2.0, raioX / 10.0);
-                cy = wyChao + 2;
-                alfaCentro = 95 * opacidade / 100;
+                alfaCentro = 95 * opacidade / 100 * densidade / 1000;
             }
             else // apoiado
             {
                 raioX = larguraFigura * escZX / 100.0 * 0.42;
                 raioY = Math.Max(2.0, raioX / 5.0);
-                cy = wyChao;
-                alfaCentro = 80 * opacidade / 100;
+                alfaCentro = 80 * opacidade / 100 * densidade / 1000;
             }
             if (alfaCentro <= 0 || raioX < 2) return;
             int mX0 = (int)Math.Floor(cx - raioX), mX1 = (int)Math.Ceiling(cx + raioX);
@@ -3156,19 +3246,23 @@ namespace Motor2D
             double raioY = Math.Max(2.0, raioX / 5.0);
             int alfaCentro = 70 * (1000 - encolhePermil) / 1000 * opacidade / 100;
             if (alfaCentro <= 0 || raioX < 2) return;
-            int mX0 = (int)Math.Floor(wx - raioX), mX1 = (int)Math.Ceiling(wx + raioX);
-            int mY0 = (int)Math.Floor(wyChao - raioY), mY1 = (int)Math.Ceiling(wyChao + raioY);
+            // M1: elipse centrada no contato real (caixa opaca), nao no pivo;
+            // altura 0 = colada; altura > 0 desloca lateral e clareia.
+            double cxSombra = QualidadeM1.CentroContatoX(info, wx, escZX, false) + QualidadeM1.DeslocamentoSombraX(altura);
+            double cySombra = QualidadeM1.LinhaContato(info, wyChao, escZY);
+            int mX0 = (int)Math.Floor(cxSombra - raioX), mX1 = (int)Math.Ceiling(cxSombra + raioX);
+            int mY0 = (int)Math.Floor(cySombra - raioY), mY1 = (int)Math.Ceiling(cySombra + raioY);
             int u0 = Math.Max(0, mX0 * outW / ep.QuadroW - 1), u1 = Math.Min(outW - 1, mX1 * outW / ep.QuadroW + 1);
             int v0 = Math.Max(0, mY0 * outH / ep.QuadroH - 1), v1 = Math.Min(outH - 1, mY1 * outH / ep.QuadroH + 1);
             for (int v = v0; v <= v1; v++)
             {
                 int my = v * ep.QuadroH / outH;
-                double dyN = (my - wyChao) / raioY;
+                double dyN = (my - cySombra) / raioY;
                 if (dyN < -1 || dyN > 1) continue;
                 for (int u = u0; u <= u1; u++)
                 {
                     int mx = u * ep.QuadroW / outW;
-                    double dxN = (mx - wx) / raioX;
+                    double dxN = (mx - cxSombra) / raioX;
                     double d2 = dxN * dxN + dyN * dyN;
                     if (d2 >= 1) continue;
                     int a = (int)Math.Round(alfaCentro * (1 - d2));
@@ -3201,8 +3295,10 @@ namespace Motor2D
                 fatorAltura = Math.Max(0, Math.Min(1000, 1000 - (int)(altura * 1000.0 / (alturaRender * 0.6))));
             int alfaMax = 54 * opacidade / 100 * fatorAltura / 1000;
             if (alfaMax <= 0) return;
+            // M1: altura 0 = base da silhueta na linha de contato (offsetY 0,
+            // relevo lateral curto); deslocamento vertical so com altura > 0.
             int offsetX = Math.Max(3, Math.Min(6, (int)Math.Round(larguraRender * 27.0 / 1000.0)));
-            int offsetY = Math.Max(1, offsetX / 2);
+            int offsetY = altura <= 0 ? 0 : Math.Max(1, offsetX / 2);
             byte[] alfaSuave = AlfaSuave(info.Img); // borda suave, zero fora do bitmap
             int srcW = info.Img.W, srcH = info.Img.H;
             int cx = wx + offsetX, cy = wyChao + offsetY;
@@ -3527,6 +3623,24 @@ namespace Motor2D
                         else dst.OverAmostra(u, v,
                             (byte)(src.Px[si] * tintR / 1000), (byte)(src.Px[si + 1] * tintG / 1000), (byte)(src.Px[si + 2] * tintB / 1000),
                             (byte)(sa0 * opacidade / 100));
+                    }
+                    else if (!aditivo && cena != null && cena.ComposicaoPremult)
+                    {
+                        // M1: premultiplicado de ponta a ponta (bilinear/area
+                        // -> over premult, sem des-premultiplicar no meio)
+                        int pr, pg, pb, pa;
+                        if (amostragem == 2 && (passoFonteX > 1.05 || passoFonteY > 1.05))
+                            AmostraAreaPremult(src, amx, amy, passoFonteX / 2, passoFonteY / 2, out pr, out pg, out pb, out pa);
+                        else
+                        {
+                            int i0, fx, j0, fy;
+                            Frac256(amx, out i0, out fx);
+                            Frac256(amy, out j0, out fy);
+                            AmostraSuavePremult(src, i0, j0, fx, fy, out pr, out pg, out pb, out pa);
+                        }
+                        if (!sombra && pa <= 80) continue;
+                        if (opacidade < 100) { pa = pa * opacidade / 100; pr = pr * opacidade / 100; pg = pg * opacidade / 100; pb = pb * opacidade / 100; }
+                        dst.OverPremultiplicado(u, v, pr * tintR / 1000, pg * tintG / 1000, pb * tintB / 1000, pa);
                     }
                     else
                     {
@@ -6306,6 +6420,41 @@ namespace Motor2D
                     Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: caixa fora do quadro - " + tr.Personagem + " (" + poseNome + ") inteira fora da tela");
                 else if (bx0 < 0 || bx1 > outW || by0 < 0 || by1 > outH)
                     Aviso(res, "cena " + cena.Numero + " quadro " + f + "q: caixa cortada pela borda - " + tr.Personagem + " (" + poseNome + ")");
+                // M1 detector: halo/franja clara na borda alfa do sprite
+                // (sobre fundo escuro vira contorno de adesivo) = defeito.
+                {
+                    int opacos; double razao;
+                    int halo = QualidadeM1.MedirHaloClaro(info.Img, out opacos, out razao);
+                    if (QualidadeM1.HaloReprova(halo, razao))
+                        Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: HALO_CLARO - " + tr.Personagem + " (" + poseNome + ") com " + halo + "px de franja clara semi-transparente encostada em opaco escuro (" + (razao * 100).ToString("0.00") + "% dos opacos; limiar 24px e 0,40%)");
+                }
+                // M1 detector: sombra do motor desconectada do contato com
+                // altura == 0. Mede no quadro renderizado: faixa escura sob
+                // a caixa opaca (media da linha < base do piso - 8) tem de
+                // comecar colada na linha de contato (by1), nao flutuando
+                // abaixo dela. Sem faixa mensuravel (piso escuro), nao acusa.
+                {
+                    string modoS = Compositor.ModoSombraEfetivo(cena, tr, info);
+                    if ((modoS == "procedural" || modoS == "perfil" || modoS == "ambas") && altura == 0)
+                    {
+                        int x0 = Math.Max(0, (int)bx0), x1 = Math.Min(outW - 1, (int)bx1);
+                        int yContato = (int)Math.Round(by1);
+                        Func<int, double> mediaLinha = yy =>
+                        {
+                            if (yy < 0 || yy >= outH || x1 <= x0) return -1;
+                            long soma = 0;
+                            for (int xx = x0; xx <= x1; xx++) { int ii = bmp.Idx(xx, yy); soma += (bmp.Px[ii] * 299 + bmp.Px[ii + 1] * 587 + bmp.Px[ii + 2] * 114) / 1000; }
+                            return (double)soma / (x1 - x0 + 1);
+                        };
+                        double basePiso = mediaLinha(Math.Min(outH - 1, yContato + 48));
+                        int primeiraFaixa = -1;
+                        if (basePiso > 40)
+                            for (int yy = Math.Max(0, yContato - 2); yy <= Math.Min(outH - 1, yContato + 40); yy++)
+                                if (mediaLinha(yy) < basePiso - 8) { primeiraFaixa = yy; break; }
+                        if (primeiraFaixa > yContato + 4 && QualidadeM1.SombraDesconectada(primeiraFaixa, by1, altura))
+                            Defeito(res, "cena " + cena.Numero + " quadro " + f + "q: SOMBRA_DESCONECTADA - " + tr.Personagem + " altura 0, faixa de sombra comeca em y=" + primeiraFaixa + ", " + (primeiraFaixa - yContato) + "px abaixo da linha de contato y=" + yContato);
+                    }
+                }
             }
         }
         static double DiferencaMedia(Bitmap a, Bitmap b)
@@ -6469,6 +6618,7 @@ namespace Motor2D
                 sb.AppendLine();
                 sb.AppendLine("- exposicao: " + cena.Exposicao);
                 if (cena.Amostragem != "vizinho") sb.AppendLine("- amostragem: " + cena.Amostragem);
+                if (cena.ComposicaoPremult) sb.AppendLine("- composicao: premultiplicada");
                 if (cena.TintForca > 0) sb.AppendLine("- tint: " + cena.TintR + " " + cena.TintG + " " + cena.TintB + " " + cena.TintForca);
                 if (cena.TintCenaForca > 0) sb.AppendLine("- tint-cena: " + cena.TintCenaR + " " + cena.TintCenaG + " " + cena.TintCenaB + " " + cena.TintCenaForca);
                 if (cena.Vinheta > 0) sb.AppendLine("- vinheta: " + cena.Vinheta);

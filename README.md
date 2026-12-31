@@ -59,6 +59,21 @@ Recursos de câmera e movimento:
   25,6 × 5,1; tempo 35 ms × 98 ms × 401 ms. O padrão continua vizinho
   pela compatibilidade bit a bit; cena de maquete com micro-movimento
   declara `area` e paga o custo só nela
+- **composição premultiplicada (Sprint M1, opt-in v3/v4)**:
+  `- composicao: premultiplicada` na cena faz bilinear/rotação/área
+  consumirem cor×alfa de ponta a ponta (sem des-premultiplicar no
+  meio), forçando amostragem suave nas trilhas mesmo com vizinho
+  declarado; o bokeh da câmera 2.5D também é premultiplicado nas duas
+  passadas. Sem declarar, o legado renderiza bit a bit. A sombra de
+  contato (procedural/perfil/recorte) ancora na linha inferior real
+  dos pixels opacos de apoio; deslocamento lateral e queda de
+  densidade só acontecem com `altura > 0`. A `prancha` reprova com
+  saída 3 sprite com halo/franja clara na borda alfa (`HALO_CLARO`,
+  ≥24px e >0,40% dos opacos) e sombra desconectada da linha de
+  contato com `altura == 0` (`SOMBRA_DESCONECTADA`). Critérios
+  129–131. Regra de arquitetura: o motor transforma, mascara, ilumina
+  e interpola camadas de arte real; não desenha anatomia nem pedaço
+  de objeto com primitiva geométrica
 - **multiplano com desfoque de lente**: camadas `plano frente` com
   parallax acima de 100 passam na frente dos atores (batente, pote,
   ramo na borda), o palco fica em 100 e o fundo abaixo; qualquer
