@@ -69,7 +69,7 @@ namespace Motor2D
     static class MotorInfo
     {
         // Entra na chave do JA_PRONTO: upgrade do motor invalida take velho.
-        public const string Versao = "2.9.0"; // Dracma: sombra ambas (procedural no chao + recorte leve no mesmo ator, sutil)
+        public const string Versao = "2.10.1"; // Dracma: tint-cena (cenario + atores juntos; halo/particulas depois, luz nao tingida)
     }
 
     // ============================== BITMAP ==============================
@@ -342,6 +342,7 @@ namespace Motor2D
         public string Exposicao = "twos";
         public string Amostragem = "vizinho"; // vizinho (padrao) | suave (bilinear) | area (media da pegada)
         public int TintR, TintG, TintB, TintForca; // tint multiply nos atores (forca %; 0 = sem tint)
+        public int TintCenaR, TintCenaG, TintCenaB, TintCenaForca; // tint-cena: cenario (fundo/palco/frente) + atores juntos; halo e particulas entram depois (luz da candeia nao tingida)
         public int Vinheta; // % de escurecimento optico nas bordas (0 = sem)
         public int PartQtd, PartSeed, PartRaio = 3, PartAlfa = 60; // poeira deterministica
         public int PartX, PartY, PartW, PartH; // area das particulas (0 = quadro todo)
@@ -708,6 +709,14 @@ namespace Motor2D
                 else throw new Exception("chao invalido (terrestre ou aereo)");
             }
             else if (c.StartsWith("amostragem:")) { cena.Amostragem = c.Substring(11).Trim(); if (cena.Amostragem != "vizinho" && cena.Amostragem != "suave" && cena.Amostragem != "area") throw new Exception("amostragem invalida (vizinho, suave ou area)"); }
+            else if (c.StartsWith("tint-cena:"))
+            {
+                var p = c.Substring(10).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length != 4) throw new Exception("tint-cena mal formado (tint-cena: R G B forca%)");
+                cena.TintCenaR = int.Parse(p[0]); cena.TintCenaG = int.Parse(p[1]); cena.TintCenaB = int.Parse(p[2]); cena.TintCenaForca = int.Parse(p[3]);
+                if (cena.TintCenaR < 0 || cena.TintCenaR > 255 || cena.TintCenaG < 0 || cena.TintCenaG > 255 || cena.TintCenaB < 0 || cena.TintCenaB > 255 || cena.TintCenaForca < 0 || cena.TintCenaForca > 100)
+                    throw new Exception("tint-cena fora da faixa (cor 0..255, forca 0..100; noite fria usa 50..70)");
+            }
             else if (c.StartsWith("tint:"))
             {
                 var p = c.Substring(5).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1100,8 +1109,8 @@ namespace Motor2D
                             if (ent.TryGetProperty("gaze", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
                                 info.Gaze = campo.GetString();
-                                if (info.Gaze != "esquerda" && info.Gaze != "direita" && info.Gaze != "frente")
-                                    ep.Erros.Add("gaze invalido no sidecar (" + nome + "): " + info.Gaze + " (use esquerda, direita ou frente)");
+                                if (info.Gaze != "esquerda" && info.Gaze != "direita" && info.Gaze != "frente" && info.Gaze != "baixo")
+                                    ep.Erros.Add("gaze invalido no sidecar (" + nome + "): " + info.Gaze + " (use esquerda, direita, frente ou baixo)");
                             }
                             if (ent.TryGetProperty("facing", out campo) && campo.ValueKind == JsonValueKind.String)
                             {
@@ -2054,11 +2063,16 @@ namespace Motor2D
                         DesenhaPersonagem(ep, bmp, info, wx, wy, escZX, escZY, rot, esp, amostragem, outW, outH, opacidade, modoSombra == "assada", cena, tr.Desfoque);
                 }
             }
+            // tint-cena: multiplica o ja composto (cenario base + sombras +
+            // atores) de uma vez; halo/particulas (luz) e vinheta vem depois.
+            // Camadas de frente recebem os mesmos fatores ao desenhar.
+            if (cena.TintCenaForca > 0) AplicaTintCena(bmp, cena);
             // halo aditivo (candeia) e poeira no feixe: luz sobre os atores,
             // atras dos elementos de frente (a lente ve o primeiro plano depois)
             foreach (var tr in trilhas) if (tr.TemHalo) DesenhaHalo(ep, cena, bmp, tr, f, twos, camX, camY, zoom, kInteiro, outW, outH);
             if (cena.PartQtd > 0) DesenhaParticulas(ep, cena, bmp, f, outW, outH);
-            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH);
+            int tcR, tcG, tcB; FatoresTint(cena.TintCenaR, cena.TintCenaG, cena.TintCenaB, cena.TintCenaForca, out tcR, out tcG, out tcB);
+            foreach (var cam in cena.Camadas) if (cam.EhFrente) DesenhaCamada(ep, bmp, cam, camX, camY, zoom, kInteiro, amostragem, outW, outH, tcR, tcG, tcB);
             if (cena.Vinheta > 0) AplicaVinheta(bmp, cena.Vinheta);
             return bmp;
         }
@@ -2067,7 +2081,24 @@ namespace Motor2D
             int janela = (int)Math.Round(lado * 1000.0 / zoom);
             return (cam * parallax + (lado - janela) / 2 * (100 - parallax)) / 100;
         }
-        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, int amostragem, int outW, int outH)
+        static void FatoresTint(int r, int g, int b, int forca, out int fr, out int fg, out int fb)
+        {
+            fr = 1000 - forca * 10 + forca * 10 * r / 255;
+            fg = 1000 - forca * 10 + forca * 10 * g / 255;
+            fb = 1000 - forca * 10 + forca * 10 * b / 255;
+        }
+        static void AplicaTintCena(Bitmap bmp, Cena cena)
+        {
+            int fr, fg, fb; FatoresTint(cena.TintCenaR, cena.TintCenaG, cena.TintCenaB, cena.TintCenaForca, out fr, out fg, out fb);
+            for (int i = 0; i < bmp.Px.Length; i += 4)
+            {
+                if (bmp.Px[i + 3] == 0) continue;
+                bmp.Px[i] = (byte)(bmp.Px[i] * fr / 1000);
+                bmp.Px[i + 1] = (byte)(bmp.Px[i + 1] * fg / 1000);
+                bmp.Px[i + 2] = (byte)(bmp.Px[i + 2] * fb / 1000);
+            }
+        }
+        static void DesenhaCamada(Episodio ep, Bitmap dst, Camada cam, int camX, int camY, int zoom, int kInteiro, int amostragem, int outW, int outH, int tcR = 1000, int tcG = 1000, int tcB = 1000)
         {
             string abs = Path.Combine(ep.Diretorio, cam.Caminho.Replace('/', Path.DirectorySeparatorChar));
             Bitmap src;
@@ -2097,7 +2128,12 @@ namespace Motor2D
                     {
                         int qx = colQx[u];
                         if (qx < 0 || qx >= src.W) continue;
-                        dst.Over(u, v, src, qx, qy);
+                        if (tcR == 1000 && tcG == 1000 && tcB == 1000) dst.Over(u, v, src, qx, qy);
+                        else
+                        {
+                            int si = src.Idx(qx, qy);
+                            dst.OverAmostra(u, v, (byte)(src.Px[si] * tcR / 1000), (byte)(src.Px[si + 1] * tcG / 1000), (byte)(src.Px[si + 2] * tcB / 1000), src.Px[si + 3]);
+                        }
                     }
                 }
                 return;
@@ -2121,7 +2157,7 @@ namespace Motor2D
                             AmostraSuave(src, i0, j0, fx, fy, out r, out g, out b, out a);
                         }
                         else AmostraArea(src, cx, cy, passoX / 2, passoY / 2, out r, out g, out b, out a);
-                        dst.OverAmostra(u, v, r, g, b, a);
+                        dst.OverAmostra(u, v, (byte)(r * tcR / 1000), (byte)(g * tcG / 1000), (byte)(b * tcB / 1000), a);
                     }
                 }
                 return;
@@ -2144,7 +2180,7 @@ namespace Motor2D
                 {
                     byte r, g, b, a;
                     AmostraSuave(src, colI0[u], rowI0[v], colFx[u], rowFy[v], out r, out g, out b, out a);
-                    dst.OverAmostra(u, v, r, g, b, a);
+                    dst.OverAmostra(u, v, (byte)(r * tcR / 1000), (byte)(g * tcG / 1000), (byte)(b * tcB / 1000), a);
                 }
         }
         // Sombra procedural: elipse suave desenhada pelo motor no pivo dos pes,
@@ -4657,6 +4693,7 @@ namespace Motor2D
                 sb.AppendLine("- exposicao: " + cena.Exposicao);
                 if (cena.Amostragem != "vizinho") sb.AppendLine("- amostragem: " + cena.Amostragem);
                 if (cena.TintForca > 0) sb.AppendLine("- tint: " + cena.TintR + " " + cena.TintG + " " + cena.TintB + " " + cena.TintForca);
+                if (cena.TintCenaForca > 0) sb.AppendLine("- tint-cena: " + cena.TintCenaR + " " + cena.TintCenaG + " " + cena.TintCenaB + " " + cena.TintCenaForca);
                 if (cena.Vinheta > 0) sb.AppendLine("- vinheta: " + cena.Vinheta);
                 if (cena.PartQtd > 0) sb.AppendLine("- particulas: poeira " + cena.PartQtd + " seed " + cena.PartSeed
                     + (cena.PartW > 0 ? " area " + cena.PartX + " " + cena.PartY + " " + cena.PartW + " " + cena.PartH : "")

@@ -2247,6 +2247,49 @@ namespace Motor2D
                 Registra("66-sombra-ambas", ok66, "recorte em ambas=" + recAmbas + " (so recorte=" + recSo + ", so procedural=" + recProc + "); elipse nos pes em ambas=" + peAmbas + " (so procedural=" + peProc + ", so recorte=" + peRec + "); esquerda pura=" + esqAmbas + "; erros=" + string.Join(";", epC.Erros));
             }
 
+
+            // --- C67: tint-cena (cenario fundo/frente + atores juntos; halo depois)
+            {
+                string pz = Path.Combine(varDir, "proj-tint-cena");
+                Directory.CreateDirectory(Path.Combine(pz, "cenarios"));
+                Directory.CreateDirectory(Path.Combine(pz, "personagens", "teste", "poses"));
+                Directory.CreateDirectory(Path.Combine(pz, "objetos", "candeia", "poses"));
+                var fundoC = new Bitmap(1080, 1920); fundoC.Fill(200, 200, 200, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "fundo.png"), Png.Encode(fundoC));
+                var frenteC = new Bitmap(1080, 1920);
+                for (int y = 1700; y < 1920; y++) for (int x = 0; x < 1080; x++) frenteC.Set(x, y, 200, 200, 200, 255);
+                File.WriteAllBytes(Path.Combine(pz, "cenarios", "frente.png"), Png.Encode(frenteC));
+                var pose = new Bitmap(200, 400); pose.Fill(255, 255, 255, 255);
+                File.WriteAllBytes(Path.Combine(pz, "personagens", "teste", "poses", "a.png"), Png.Encode(pose));
+                File.WriteAllText(Path.Combine(pz, "personagens", "teste", "teste.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"teste\",\n  \"poses\": [\n    { \"nome\": \"teste:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 200, \"h\": 400 }, \"pivo\": { \"x\": 100, \"y\": 399 }, \"postura\": \"em-pe\" }\n  ]\n}");
+                var lamp = new Bitmap(40, 40); lamp.Fill(255, 220, 120, 255);
+                File.WriteAllBytes(Path.Combine(pz, "objetos", "candeia", "poses", "a.png"), Png.Encode(lamp));
+                File.WriteAllText(Path.Combine(pz, "objetos", "candeia", "candeia.poses.json"),
+                    "{\n  \"schema\": 1,\n  \"personagem\": \"candeia\",\n  \"poses\": [\n    { \"nome\": \"candeia:a\", \"retangulo\": { \"x\": 0, \"y\": 0, \"w\": 40, \"h\": 40 }, \"pivo\": { \"x\": 20, \"y\": 20 } }\n  ]\n}");
+                string cab = "# TintCena\n\n## Motor\n\n- fps: 24\n- quadro: 1080 1920\n- origem: topo-esquerda\n- eixo-y: baixo\n- quadros: 96\n\n## Elenco\n\n- teste\n\n## Objetos\n\n- candeia\n\n## Acervo\n\n- teste:a = personagens/teste/poses/a.png\n- candeia:a = objetos/candeia/poses/a.png\n\n";
+                Func<int, string, string> cenaTint = (n, extra) =>
+                    "## Cena " + n + "\n\n- exposicao: twos\n- duracao: 48q\n- transicao: corte\n- sombra: nao\n" + extra
+                    + "\n### Camadas\n\n- fundo: cenarios/fundo.png parallax 100\n- batente: cenarios/frente.png parallax 145 plano frente\n\n### Camera\n\n- modo: travada\n- zoom: 1000\n\n### Trilha teste\n\n- ancora: pes\n- 0q pose teste:a em 300 1500 escala 100 rotacao 0 espelho nao corte\n\n### Trilha candeia\n\n- halo: 255 200 100 300 120 seed 7\n- 0q pose candeia:a em 760 800 escala 100 rotacao 0 espelho nao corte\n\n";
+                File.WriteAllText(Path.Combine(pz, "episodio.md"), cab + cenaTint(1, "- tint-cena: 70 90 140 60\n") + cenaTint(2, ""));
+                var epC = Carregador.Carregar(Path.Combine(pz, "episodio.md"));
+                var qT = Compositor.RenderCena(epC, 0, 0, 1080, 1920);
+                var qS = Compositor.RenderCena(epC, 1, 0, 1080, 1920);
+                // fatores forca 60 cor 70/90/140: R=564 G=611 B=729 (permil, divisao inteira)
+                int fi = qT.Idx(100, 300);   // fundo 200 -> (112,122,145)
+                int ai = qT.Idx(300, 1300);  // ator branco -> (143,155,185)
+                int fri = qT.Idx(100, 1800); // frente 200 -> igual ao fundo
+                int haloT = qT.Px[qT.Idx(760, 650)], haloS = qS.Px[qS.Idx(760, 650)];
+                int fundoSem = qS.Px[qS.Idx(100, 300)], atorSem = qS.Px[qS.Idx(300, 1300)];
+                bool ok67 = epC.Erros.Count == 0
+                    && qT.Px[fi] == 112 && qT.Px[fi + 1] == 122 && qT.Px[fi + 2] == 145
+                    && qT.Px[ai] == 143 && qT.Px[ai + 1] == 155 && qT.Px[ai + 2] == 185
+                    && qT.Px[fri] == 112 && qT.Px[fri + 2] == 145
+                    && haloT > 112 + 15 && haloS > fundoSem
+                    && fundoSem == 200 && atorSem == 255;
+                Registra("67-tint-cena", ok67, "tint-cena 70 90 140 forca 60: fundo 200=(" + qT.Px[fi] + "," + qT.Px[fi + 1] + "," + qT.Px[fi + 2] + ") esperado (112,122,145); ator branco=(" + qT.Px[ai] + "," + qT.Px[ai + 1] + "," + qT.Px[ai + 2] + ") esperado (143,155,185); frente R=" + qT.Px[fri] + " B=" + qT.Px[fri + 2] + "; halo depois do tint=" + haloT + " (luz quente sobre fundo tingido); sem tint-cena fundo=" + fundoSem + " ator=" + atorSem + " (intactos); erros=" + string.Join(";", epC.Erros));
+            }
+
             Fim(provaDir);
             return Falhas == 0 ? 0 : 1;
         }
